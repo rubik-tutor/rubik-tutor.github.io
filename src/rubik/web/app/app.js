@@ -398,9 +398,22 @@
   function loadSkinPrefs() {
     try { return readSkinPrefs(localStorage.getItem(SKIN_KEY)); } catch (e) { return readSkinPrefs(null); }
   }
+  /** The matte grain as a data-URL bitmap, made once (see grainPixels). */
+  let grain = null;
+  function grainURL() {
+    if (grain) return grain;
+    const size = 24, canvas = document.createElement("canvas");   // coarse: fine noise shimmers when tilted
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    const image = ctx.createImageData(size, size);
+    image.data.set(grainPixels(size, 0.07));
+    ctx.putImageData(image, 0, 0);
+    return (grain = `url(${canvas.toDataURL("image/png")})`);
+  }
   function applySkin() {
     const style = skinStyle(skinPrefs.skin, skinPrefs.finish, skinPrefs.border, skinPrefs.inner);
     const scene = $("scene");
+    if (style.finish === "matte") scene.style.setProperty("--grain", grainURL());
     for (const [name, value] of Object.entries(style.vars)) scene.style.setProperty(name, value);
     scene.className = `scene skin-${style.kind} finish-${style.finish} border-${style.border}`;
     COLORS = style.colors;

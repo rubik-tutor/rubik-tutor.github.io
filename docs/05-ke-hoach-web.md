@@ -145,7 +145,7 @@ Khối thật được phân biệt bởi ba thứ, và skin cũng tách đúng 
 
 | Thành phần | Ở khối thật | Trong code |
 |---|---|---|
-| Thân & kiểu mảnh | thân đen/trắng dán sticker, hoặc *stickerless* (nhựa màu, chỉ còn khe hở mỏng) | `--body`, `--face` (cỡ mặt mảnh; bước lưới là 60px nên khe = 60 − face), `--inset`, `--sticker-radius` |
+| Thân & kiểu mảnh | thân đen/trắng dán sticker, hoặc *stickerless* (nhựa màu, chỉ còn khe hở mỏng) | `--body`, `sticker` (cạnh ô màu trên mặt mảnh 59px → `--inset`), `--sticker-radius` |
 | Bảng màu | mỗi hãng chỉnh sáu màu (xanh lá tươi hơn, vàng dịu hơn, pastel…) | `SKINS[i].colors` |
 | Bề mặt | **UV**: phủ bóng, bắt ánh sáng · **Matte**: nhám, không phản chiếu, màu dịu hơn | lớp CSS `finish-uv` / `finish-matte` + `finishColor()` giảm độ bão hoà |
 
@@ -163,8 +163,21 @@ bề mặt người dùng đang chọn.
 Hai lựa chọn nữa độc lập với skin, vì khối thật cũng tách như vậy:
 
 - **Viền** (`BORDERS`): "có viền" giữ dáng skin; "tràn viền" cho ô phủ kín mặt mảnh
-  (`--inset: 0`) và mặt mảnh phủ kín bước lưới 60px (`--face: 60.5px`, nhỉnh hơn nửa điểm
-  ảnh để khử răng cưa không mở ra khe tối). Chỉ còn một đường bóng mờ giữa các ô.
+  (`--inset: 0`) và mảnh phủ kín ô lưới 60px. Chỉ còn một đường bóng mờ giữa các ô.
+
+**Hình học của một mảnh: hộp kín, không lấn sang hàng xóm.** Mỗi mảnh vẽ bằng sáu mặt
+phẳng cách tâm `depth`, các mảnh cách nhau 60px. Bản đầu dùng mặt cố định cách tâm 29px
+nhưng rộng tuỳ skin (56–60,5px), và cả hai hướng đều hỏng:
+mặt *hẹp* hơn 2·depth thì hộp hở ở mọi cạnh (thêm góc bo 7–9px thủng lỗ), nên nhìn xuyên
+ra nền phía sau; mặt *rộng* hơn thì đâm xuyên mặt bên cạnh, và trình duyệt sắp thứ tự
+trước-sau của các mặt phẳng cắt nhau không ổn định, nên **nháy** khi một lớp đang xoay. Giờ
+`face = 2·depth` (59px, tràn viền 60px), `face ≤ 60`, góc hộp bo 2px; dáng của skin
+(khung đen, độ bo) nằm *bên trong* mặt, ở sticker. Test kiểm tra đủ mọi skin × viền.
+
+**Hạt nhám của Matte là ảnh bitmap**, không phải bộ lọc SVG `feTurbulence`. Ảnh SVG trong
+phần tử biến đổi 3D bị raster lại theo từng tỉ lệ và có thể trống một khung. Hạt là ảnh nhiễu
+24×24 tạo một lần bằng canvas, phóng 2 lần cho mềm, vì nhiễu từng điểm ảnh sẽ lấp lánh
+(moiré) khi mặt nghiêng.
 - **Bên trong** (`INNERS`): nhựa ruột chính là thân khối — viền quanh sticker, khe của khối
   stickerless, mặt trong lộ ra khi đang xoay — nên lựa chọn này chỉ thay `--body`.
 

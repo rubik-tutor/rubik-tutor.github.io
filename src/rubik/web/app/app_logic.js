@@ -109,7 +109,8 @@ function topViewSVG(facelets, colors, size = 120) {
 
 /*
  * Skins: how the cube looks. A real cube is chosen by three things, and so is ours:
- *   - the body (plastic), the size of each piece's face (the seam between pieces) and whether the colours are stickers on it or the plastic
+ *   - the body (plastic), the size of the coloured tile on each piece (`sticker`, px of
+ *     a ~59 px piece face: a wide black frame, or a thin seam) and whether the colours are stickers on it or the plastic
  *     itself ("stickerless": the tiles are coloured, only thin seams show between them)
  *   - the six colours: brands tune them (brighter green, softer yellow, pastel...),
  *     but always keep red and orange far enough apart to recognise at a glance
@@ -123,37 +124,37 @@ function topViewSVG(facelets, colors, size = 120) {
  * approximations: they are named "Kiểu <brand>" and say so, and no logo is drawn.
  */
 const SKINS = [
-  { id: "classic", group: "style", name: "Cổ điển", kind: "stickered", body: "#111317", face: 56, inset: 4, radius: 5,
+  { id: "classic", group: "style", name: "Cổ điển", kind: "stickered", body: "#111317", sticker: 48, radius: 5,
     description: "Thân đen, dán sticker — kiểu khối thi đấu truyền thống.",
     colors: { U: "#ffffff", R: "#d32f2f", F: "#2e9d48", D: "#ffd500", L: "#ff7a00", B: "#1f5fd6" } },
-  { id: "stickerless", group: "style", name: "Stickerless rực rỡ", kind: "stickerless", body: "#1b1d22", face: 58.5, inset: 1, radius: 8,
+  { id: "stickerless", group: "style", name: "Stickerless rực rỡ", kind: "stickerless", body: "#1b1d22", sticker: 56.5, radius: 8,
     description: "Nhựa màu nguyên khối, màu tươi — kiểu các khối speedcube hiện đại (GAN, MoYu…).",
     colors: { U: "#f8f8f6", R: "#f2172c", F: "#14c95a", D: "#ffe600", L: "#ff8a00", B: "#0b74f0" } },
-  { id: "pastel", group: "style", name: "Stickerless dịu", kind: "stickerless", body: "#2a2c33", face: 58.5, inset: 1, radius: 8,
+  { id: "pastel", group: "style", name: "Stickerless dịu", kind: "stickerless", body: "#2a2c33", sticker: 56.5, radius: 8,
     description: "Bảng màu nhạt, dịu mắt khi luyện lâu.",
     colors: { U: "#fbfaf5", R: "#ff5a5f", F: "#57d68d", D: "#fff27a", L: "#ffb04d", B: "#4fa3ff" } },
-  { id: "white", group: "style", name: "Thân trắng", kind: "stickered", body: "#ecebe6", face: 56, inset: 3.5, radius: 5,
+  { id: "white", group: "style", name: "Thân trắng", kind: "stickered", body: "#ecebe6", sticker: 49, radius: 5,
     description: "Thân trắng dán sticker, nhìn sáng sủa trên bàn tối.",
     colors: { U: "#ffffff", R: "#d32f2f", F: "#2e9d48", D: "#ffd500", L: "#ff7a00", B: "#1f5fd6" } },
-  { id: "deep", group: "style", name: "Màu trầm", kind: "stickered", body: "#0b0c0f", face: 56, inset: 4, radius: 3,
+  { id: "deep", group: "style", name: "Màu trầm", kind: "stickered", body: "#0b0c0f", sticker: 48, radius: 3,
     description: "Sticker góc vuông, màu đậm — kiểu khối cổ điển những năm 80.",
     colors: { U: "#efede6", R: "#b3121f", F: "#0f7a3c", D: "#f2c200", L: "#ef6a00", B: "#123f9c" } },
 
   // -- in the style of a maker (approximate colours; not affiliated, no logos) --------
   { id: "brand-rubiks", group: "brand", brand: "Rubik's", name: "Kiểu Rubik's", kind: "stickered", finish: "uv",
-    body: "#121212", face: 56, inset: 4, radius: 4,
+    body: "#121212", sticker: 48, radius: 4,
     description: "Khối gốc: thân đen, sticker bóng, đỏ thẫm và xanh dương đậm (màu gần đúng).",
     colors: { U: "#ffffff", R: "#b71234", F: "#009b48", D: "#ffd500", L: "#ff5800", B: "#0046ad" } },
   { id: "brand-gan", group: "brand", brand: "GAN", name: "Kiểu GAN", kind: "stickerless", finish: "uv",
-    body: "#17191e", face: 58.5, inset: 1, radius: 7,
+    body: "#17191e", sticker: 56.5, radius: 7,
     description: "Stickerless phủ UV bóng, màu tươi và cân bằng như dòng khối flagship (màu gần đúng).",
     colors: { U: "#ffffff", R: "#e8112d", F: "#00c853", D: "#ffe500", L: "#ff8200", B: "#0d5bea" } },
   { id: "brand-moyu", group: "brand", brand: "MoYu", name: "Kiểu MoYu", kind: "stickerless", finish: "matte",
-    body: "#1d1f24", face: 58.5, inset: 1, radius: 8,
+    body: "#1d1f24", sticker: 56.5, radius: 8,
     description: "Stickerless nhám (frosted), xanh dương sáng, vàng chanh (màu gần đúng).",
     colors: { U: "#fbfbfb", R: "#ff2020", F: "#2bd92b", D: "#fff200", L: "#ff9e00", B: "#1a9bff" } },
   { id: "brand-qiyi", group: "brand", brand: "QiYi", name: "Kiểu QiYi", kind: "stickerless", finish: "matte",
-    body: "#202228", face: 58.5, inset: 1, radius: 7,
+    body: "#202228", sticker: 56.5, radius: 7,
     description: "Stickerless nhám, tông màu đậm hơn một chút, cam ngả đỏ (màu gần đúng).",
     colors: { U: "#fefefe", R: "#d9202a", F: "#19b34a", D: "#ffd800", L: "#ff7300", B: "#1460d2" } },
 ];
@@ -167,7 +168,7 @@ const FINISHES = [
  * The frame around each tile is a third, independent choice. "on" keeps the skin's
  * own look (black border on a stickered cube, thin seam on a stickerless one); "none"
  * is edge-to-edge ("tràn viền"): the tile covers the whole face of the piece, and the
- * face covers the full 60 px pitch, so neighbouring tiles touch. Only a faint shaded
+ * piece fills its whole 60 px cell, so neighbouring tiles touch. Only a faint shaded
  * line (CSS) keeps the nine tiles of a solved face apart.
  */
 const BORDERS = [
@@ -254,16 +255,44 @@ function finishColor(hex, finish) {
   return hslToHex([h, s * 0.82, l + (0.5 - l) * 0.06]);
 }
 
+/**
+ * RGBA pixels of the matte grain: transparent black specks of random strength up to
+ * `alpha`. Drawn once into a small bitmap (app.js), because an SVG noise filter would
+ * be re-rasterised on every frame of a 3D turn and flicker.
+ */
+function grainPixels(size, alpha, rand = Math.random) {
+  const px = new Uint8ClampedArray(size * size * 4);
+  for (let i = 3; i < px.length; i += 4) px[i] = Math.round(rand() * alpha * 255);
+  return px;
+}
+
+/*
+ * Geometry of a piece. Cubies sit PITCH = 60 px apart and each is drawn as six face
+ * planes at distance `depth` from its centre. The piece must be a closed box that stays
+ * inside its own 60 px cell: face = 2 * depth (edges meet, nothing to see through) and
+ * face <= 60 (no plane pokes into a neighbour, which makes the browser's depth sorting
+ * flicker mid-turn). The skin's look lives *inside* the face: the coloured tile is
+ * `sticker` px wide, centred, with its own rounded corners; the box itself keeps tiny
+ * corners so they leave no holes.
+ */
+const PIECE = 59;            // face of a piece: a 1 px seam between neighbours
+const EDGE_TO_EDGE = 60;     // "tràn viền": tiles touch
+
 /** Everything the renderer needs: skin `id`, surface `finish`, frame `border`, plastic `inner`. */
 function skinStyle(id, finish, border = "on", inner = "skin") {
   const skin = SKINS.find((s) => s.id === id) || SKINS[0];
   const colors = Object.fromEntries(Object.entries(skin.colors).map(([f, c]) => [f, finishColor(c, finish)]));
-  // Edge-to-edge: a hair over 60 px so anti-aliasing never opens a dark hairline.
-  const [face, inset, radius] = border === "none" ? [60.5, 0, 2] : [skin.face, skin.inset, skin.radius];
+  const flush = border === "none";
+  const face = flush ? EDGE_TO_EDGE : PIECE;
+  const inset = flush ? 0 : (PIECE - skin.sticker) / 2;
+  const radius = flush ? 2 : skin.radius;
   const body = (INNERS.find((i) => i.id === inner) || INNERS[0]).color || skin.body;
   return {
-    id: skin.id, kind: skin.kind, finish, border: border === "none" ? "none" : "on", colors,
-    vars: { "--body": body, "--face": face + "px", "--inset": inset + "px", "--sticker-radius": radius + "px" },
+    id: skin.id, kind: skin.kind, finish, border: flush ? "none" : "on", colors,
+    vars: {
+      "--body": body, "--face": face + "px", "--depth": face / 2 + "px", "--face-radius": "2px",
+      "--inset": inset + "px", "--sticker-radius": radius + "px",
+    },
   };
 }
 
@@ -291,5 +320,5 @@ function readSkinPrefs(text) {
 
 if (typeof module !== "undefined") {
   module.exports = { invertToken, MoveHistory, stepAtCursor, netLayout, colorCounts, faceOfColor, topViewSVG,
-                     SKINS, FINISHES, BORDERS, INNERS, MAGNETS, KEEP_ALIVE_LEVEL, KEEP_ALIVE_MS, readFeelPrefs, finishColor, skinStyle, chooseSkin, readSkinPrefs };
+                     SKINS, FINISHES, BORDERS, INNERS, MAGNETS, KEEP_ALIVE_LEVEL, KEEP_ALIVE_MS, readFeelPrefs, grainPixels, finishColor, skinStyle, chooseSkin, readSkinPrefs };
 }

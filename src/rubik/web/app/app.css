@@ -52,21 +52,22 @@ h2 { font-size: 16px; margin: 18px 0 6px; }
 .cubie { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
 .face { position: absolute; width: var(--face, 56px); height: var(--face, 56px);
         left: calc(var(--face, 56px) / -2); top: calc(var(--face, 56px) / -2); background-color: var(--body, #0f1115);
-        border-radius: calc(var(--sticker-radius, 5px) + var(--inset, 4px) / 2); backface-visibility: hidden; }
+        border-radius: var(--face-radius, 7px); backface-visibility: hidden; }
 .face .sticker { position: absolute; inset: var(--inset, 4px); border-radius: var(--sticker-radius, 5px);
                  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .12), inset 0 2px 0 rgba(255, 255, 255, .25); }
 
 /* -- skins: the scene carries the body colour / sticker shape as variables (app.js),
       and one finish class. UV = a glossy coat: a diagonal highlight and a bright rim.
-      Matte = frosted: no highlight, a faint grain, softer colours (app_logic.js). ---- */
+      Matte = frosted: no highlight, a faint grain (a bitmap), softer colours. -------- */
 .scene.finish-uv .sticker {
   background-image: linear-gradient(140deg, rgba(255, 255, 255, .55) 0%, rgba(255, 255, 255, .14) 28%,
                                     rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, .08) 100%);
   box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .14), inset 0 2px 0 rgba(255, 255, 255, .45); }
 .scene.finish-uv .face { background-image: linear-gradient(140deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, 0) 45%); }
 .scene.finish-matte .sticker {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
-                    linear-gradient(rgba(255, 255, 255, .06), rgba(0, 0, 0, .06));
+  /* --grain: a small noise bitmap made once by app.js (an SVG noise filter flickered mid-turn) */
+  background-image: var(--grain, none), linear-gradient(rgba(255, 255, 255, .06), rgba(0, 0, 0, .06));
+  background-size: 48px 48px, auto;   /* 24 px of noise, smoothed 2x: soft, no shimmer */
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .07); }
 /* Stickerless: the coloured plastic *is* the piece, so the tile fills almost the whole face. */
 .scene.skin-stickerless .sticker { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1); }

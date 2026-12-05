@@ -138,7 +138,8 @@ class CubeRenderer {
       for (const [normal, css] of Object.entries(FACE_CSS)) {
         const face = document.createElement("div");
         face.className = "face";
-        face.style.transform = `${css} translateZ(${RENDER_SIZE / 2 - 1}px)`;
+        // --depth (set by the app's skin) keeps each piece a closed box: depth = face / 2.
+        face.style.transform = `${css} translateZ(var(--depth, ${RENDER_SIZE / 2 - 1}px))`;
         const sticker = cubie.stickers.find((s) => s.normal.join(",") === normal);
         if (sticker) {
           const st = document.createElement("div");

@@ -94,14 +94,14 @@ def test_every_skin_is_complete():
         for value in [*s["colors"].values(), s["body"]]:
             assert re.fullmatch(r"#[0-9a-f]{6}", value), (s["id"], value)
         assert s["kind"] in ("stickered", "stickerless")
-        assert 0 < s["inset"] <= 6 and 0 < s["radius"] <= 12
-        # Each cubie is 60 px apart; a face of size `face` leaves a seam of 60 - face.
-        assert 50 <= s["face"] < 60
+        assert 0 < s["radius"] <= 12
+        # `sticker` = side of the coloured tile in px; the piece itself is ~59 px.
+        assert 44 <= s["sticker"] <= 58
     stickerless = [s for s in skins if s["kind"] == "stickerless"]
     stickered = [s for s in skins if s["kind"] == "stickered"]
     assert stickerless and stickered
     # Stickerless plastic shows only thin seams; stickers sit on a visible black border.
-    assert max(s["face"] - 2 * s["inset"] for s in stickered) < min(s["face"] - 2 * s["inset"] for s in stickerless)
+    assert max(s["sticker"] for s in stickered) < min(s["sticker"] for s in stickerless)
 
 
 def test_classic_skin_is_the_python_colour_scheme():
@@ -143,7 +143,7 @@ def test_skin_style_and_saved_preferences():
     st = out["st"]
     assert st["finish"] == "matte" and st["kind"] == "stickerless"
     assert set(st["colors"]) == set("URFDLB")
-    assert set(st["vars"]) == {"--body", "--face", "--inset", "--sticker-radius"}
+    assert set(st["vars"]) == {"--body", "--face", "--depth", "--face-radius", "--inset", "--sticker-radius"}
     assert out["good"] == {"skin": "pastel", "finish": "uv", "border": "on", "inner": "skin"}  # saved before borders existed
     default = {"skin": "classic", "finish": "uv", "border": "on", "inner": "skin"}
     assert out["bad"] == out["garbage"] == out["empty"] == default
@@ -187,13 +187,13 @@ def test_edge_to_edge_border_removes_the_black_frame_for_any_skin():
         };
     """)
     assert out["borders"] == ["on", "none"]
-    assert out["on"]["border"] == "on" and out["on"]["vars"]["--inset"] == "4px"   # the skin's own frame
+    assert out["on"]["border"] == "on" and out["on"]["vars"]["--inset"] == "5.5px"   # the skin's own frame
     for st in out["none"]:
         # Tile = whole face: no inset, and the face covers the full 60 px pitch, so no
         # black seam shows between neighbouring pieces either.
         assert st["border"] == "none"
         assert st["vars"]["--inset"] == "0px"
-        assert float(st["vars"]["--face"].removesuffix("px")) >= 60
+        assert float(st["vars"]["--face"].removesuffix("px")) == 60
     assert out["saved"] == {"skin": "brand-gan", "finish": "uv", "border": "none", "inner": "skin"}
     assert out["odd"] == "on"
 
@@ -266,3 +266,43 @@ def test_keep_alive_runs_only_around_turning():
     # the browser's speaker icon clears soon after you stop turning.
     ms = js("return L.KEEP_ALIVE_MS;")
     assert 2000 <= ms <= 5000
+
+
+def test_matte_grain_is_a_plain_bitmap_not_an_svg_filter():
+    # An SVG feTurbulence filter is re-rasterised whenever a tilted, scaled 3D face is
+    # repainted; mid-turn the browser falls behind and shows blank tiles (flicker, the
+    # inside of the cube shows through). The grain is a small noise bitmap made once.
+    css = resources.files("rubik.web.app").joinpath("app.css").read_text()
+    assert "feTurbulence" not in css and "<filter" not in css.replace("%3Cfilter", "<filter")
+    out = js("""
+        let seed = 1; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        const px = L.grainPixels(64, 0.12, rand);
+        const alphas = []; let rgb = 0;
+        for (let i = 0; i < px.length; i += 4) { alphas.push(px[i + 3]); rgb += px[i] + px[i + 1] + px[i + 2]; }
+        return {length: px.length, rgb, max: Math.max(...alphas), mean: alphas.reduce((a, b) => a + b) / alphas.length};
+    """)
+    assert out["length"] == 64 * 64 * 4
+    assert out["rgb"] == 0                                   # dark specks only
+    assert out["max"] <= round(0.12 * 255)                   # faint
+    assert 0.3 * 0.12 * 255 < out["mean"] < 0.7 * 0.12 * 255  # an even sprinkle
+
+
+def test_every_piece_is_a_closed_box_that_never_pokes_into_its_neighbours():
+    # Cubies sit 60 px apart. Each is drawn as six face planes at distance `depth` from
+    # its centre. Two bugs to rule out, for every skin and border:
+    # - open box: faces narrower than 2*depth leave slits along every edge (and big
+    #   rounded corners leave holes): you see through the cube to the background;
+    # - poking: faces wider than 2*depth, or a box wider than 60 px, cross the planes of
+    #   other faces, and the browser's depth sorting flickers while a layer turns.
+    styles = js("""
+        return L.SKINS.flatMap(s => ['on', 'none'].map(b => [s.id, b, L.skinStyle(s.id, 'uv', b).vars]));
+    """)
+    px = lambda v: float(v.removesuffix("px"))
+    for skin, border, v in styles:
+        face, depth = px(v["--face"]), px(v["--depth"])
+        assert face == 2 * depth, (skin, border)          # edges meet: a closed box
+        assert 58 <= face <= 60, (skin, border)           # at most the 60 px pitch
+        assert px(v["--face-radius"]) <= 3, (skin, border)  # corners: tiny holes at most
+        assert 0 <= px(v["--inset"]) < face / 2
+    renderer = resources.files("rubik.web").joinpath("renderer3d.js").read_text()
+    assert "translateZ(var(--depth" in renderer           # the renderer follows the skin
