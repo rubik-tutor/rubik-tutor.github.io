@@ -441,16 +441,42 @@
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
     if (!audio) {
-      audio = new Ctx();
-      // A limiter in front of the speakers: loud, overlapping bursts never clip.
-      out = audio.createDynamicsCompressor();
-      out.threshold.value = -4; out.knee.value = 0; out.ratio.value = 20;
-      out.attack.value = 0.001; out.release.value = 0.05;
-      out.connect(audio.destination);
+      const ctx = new Ctx();
+      out = ctx.destination;
+      try {
+        // A limiter in front of the speakers: loud, overlapping bursts never clip.
+        const limiter = ctx.createDynamicsCompressor();
+        limiter.threshold.value = -4; limiter.knee.value = 0; limiter.ratio.value = 20;
+        limiter.attack.value = 0.001; limiter.release.value = 0.05;
+        limiter.connect(ctx.destination);
+        out = limiter;
+      } catch (e) { /* no limiter: play straight to the speakers rather than not at all */ }
+      audio = ctx;
     }
-    if (audio.state === "suspended") audio.resume();
+    if (audio.state !== "running") audio.resume().catch(() => {});
     return audio;
   }
+  /**
+   * Browsers only let a page start sound *inside* a user gesture, and the turn sound
+   * starts later (when the animation does). So the first tap or key press unlocks the
+   * audio right away: create/resume the context and play one silent sample (Safari on
+   * iPhone/iPad needs that, or it stays muted for the whole visit).
+   */
+  function unlockAudio() {
+    if (!feel || !feel.sound) return;
+    const ctx = audioContext();
+    if (!ctx) return;
+    const silent = ctx.createBufferSource();
+    silent.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+    silent.connect(ctx.destination);
+    silent.start();
+    if (ctx.state === "running") {
+      document.removeEventListener("pointerdown", unlockAudio, true);
+      document.removeEventListener("keydown", unlockAudio, true);
+    }
+  }
+  document.addEventListener("pointerdown", unlockAudio, true);
+  document.addEventListener("keydown", unlockAudio, true);
   /**
    * The "xoạch" of a turn, synthesised (no sound files). A real turn sounds like plastic
    * sliding on plastic, so:
