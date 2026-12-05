@@ -429,33 +429,53 @@
    * (the slide recedes, the snap dominates) and a short ring-out.
    */
   const SOUND = {
-    band: 2600, bandPerStrength: 1400, q: 0.9,   // band-pass centre (Hz) and width
-    shelf: 4500, shelfGain: 6,                   // high shelf (Hz, dB): the plastic "sparkle"
-    grainMs: [0.5, 2],                           // rattle grains: shorter = crisper
-    shape: 1.8,                                  // envelope power: higher = tighter
-    tailMs: 12, decayMs: 3,                      // ring-out after the move
-    gain: 1.6,
-    snapMs: 12, snapBand: 3500, snapGain: 0.35,  // the "-ch" when a magnet seats the piece
+    band: 2000, bandPerStrength: 900, q: 0.8,    // band-pass centre (Hz) and width
+    shelf: 3500, shelfGain: 3,                   // high shelf (Hz, dB): a touch of sparkle
+    grainMs: [0.6, 2.5],                         // rattle grains: shorter = crisper
+    shape: 1.3,                                  // envelope power: higher = tighter
+    tailMs: 15, decayMs: 4,                      // ring-out after the move
+    gain: 1.5,
+    snapMs: 14, snapBand: 3000, snapGain: 0.35,  // the "-ch" when a magnet seats the piece
   };
   function audioContext() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
     if (!audio) {
       const ctx = new Ctx();
-      out = ctx.destination;
-      try {
-        // A limiter in front of the speakers: loud, overlapping bursts never clip.
-        const limiter = ctx.createDynamicsCompressor();
-        limiter.threshold.value = -4; limiter.knee.value = 0; limiter.ratio.value = 20;
-        limiter.attack.value = 0.001; limiter.release.value = 0.05;
-        limiter.connect(ctx.destination);
-        out = limiter;
-      } catch (e) { /* no limiter: play straight to the speakers rather than not at all */ }
+      // A soft clipper in front of the speakers: linear up to 0.7, then a smooth knee
+      // towards 1, so overlapping sounds never clip harshly. Unlike a compressor it has
+      // no look-ahead or attack time: what goes in comes out at once.
+      out = ctx.createWaveShaper();
+      const curve = new Float32Array(2049);
+      for (let i = 0; i < curve.length; i++) {
+        const x = (i / 1024) - 1, a = Math.abs(x);
+        curve[i] = Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3));
+      }
+      out.curve = curve;
+      out.connect(ctx.destination);
       audio = ctx;
     }
     if (audio.state !== "running") audio.resume().catch(() => {});
     return audio;
   }
+  /** Start (or stop) the inaudible noise that keeps a sleepy output awake (see KEEP_ALIVE_LEVEL). */
+  let keepAlive = null;
+  function keepOutputAwake(on) {
+    if (!on) { if (keepAlive) { keepAlive.stop(); keepAlive.disconnect(); keepAlive = null; } return; }
+    if (keepAlive) return;
+    const ctx = audioContext();
+    if (!ctx) return;
+    const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);   // 1 s, looped
+    const d = buffer.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * KEEP_ALIVE_LEVEL;
+    keepAlive = ctx.createBufferSource();
+    keepAlive.buffer = buffer; keepAlive.loop = true;
+    keepAlive.connect(ctx.destination);
+    keepAlive.start();
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) keepOutputAwake(false);
+  });
   /**
    * Browsers only let a page start sound *inside* a user gesture, and the turn sound
    * starts later (when the animation does). So the first tap or key press unlocks the
@@ -470,6 +490,7 @@
     silent.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
     silent.connect(ctx.destination);
     silent.start();
+    keepOutputAwake(true);
     if (ctx.state === "running") {
       document.removeEventListener("pointerdown", unlockAudio, true);
       document.removeEventListener("keydown", unlockAudio, true);
@@ -484,12 +505,14 @@
    *     holds, loudest at the snap, silent once it rests;
    *   - the texture is noise chopped into random "grains" a millisecond or two long: the
    *     rattle of piece edges passing each other ("x-"), not a smooth hiss;
-   *   - a band-pass around 3-4 kHz and a high shelf give the bright, dry plastic colour.
+   *   - a band-pass around 2-3 kHz and a gentle high shelf give a bright, dry plastic
+   *     colour, still inside the band every speaker and headset reproduces.
    */
   function turnSound({ duration, quarters, strength }) {
     if (!feel.sound) return;
     const ctx = audioContext();
     if (!ctx) return;
+    keepOutputAwake(true);
     const rate = ctx.sampleRate, tail = SOUND.tailMs / 1000;
     const length = Math.ceil(rate * (duration / 1000 + tail));
     const buffer = ctx.createBuffer(1, length, rate);
@@ -554,7 +577,10 @@
     for (const [key, label] of toggles) {
       const b = el("button", "", label);
       b.dataset.key = key;
-      b.onclick = () => { feel[key] = !feel[key]; applyFeel(); };
+      b.onclick = () => {
+        feel[key] = !feel[key]; applyFeel();
+        if (key === "sound") { keepOutputAwake(feel.sound); if (feel.sound) turnSound({ duration: 420, quarters: 1, strength: 0.65 }); }
+      };
       $("feedback").appendChild(b);
     }
     view.onTurn = turnSound;

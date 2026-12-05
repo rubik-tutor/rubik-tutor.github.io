@@ -186,6 +186,15 @@ const MAGNETS = [
   { id: "strong", name: "Mạnh", strength: 1 },
 ];
 
+/**
+ * Amplitude of the "keep-alive" noise played while sound is on. Many outputs
+ * (Bluetooth, HDMI, power-saving sound cards) sleep on digital silence and swallow the
+ * first 0.1-0.3 s of the next sound: a whole short "xoạch". 1e-4 (-80 dBFS) is about
+ * 3 steps of 16-bit audio, so not silence, yet far below hearing and below Chrome's
+ * "audible" threshold (-72.25 dBFS), so the tab shows no speaker icon for it.
+ */
+const KEEP_ALIVE_LEVEL = 1e-4;
+
 /** Saved feel (JSON from localStorage) -> a valid {magnet, sound, vibrate}. */
 function readFeelPrefs(text) {
   const prefs = { magnet: "medium", sound: true, vibrate: true };
@@ -261,5 +270,5 @@ function readSkinPrefs(text) {
 
 if (typeof module !== "undefined") {
   module.exports = { invertToken, MoveHistory, netLayout, colorCounts, faceOfColor, topViewSVG,
-                     SKINS, FINISHES, BORDERS, INNERS, MAGNETS, readFeelPrefs, finishColor, skinStyle, chooseSkin, readSkinPrefs };
+                     SKINS, FINISHES, BORDERS, INNERS, MAGNETS, KEEP_ALIVE_LEVEL, readFeelPrefs, finishColor, skinStyle, chooseSkin, readSkinPrefs };
 }

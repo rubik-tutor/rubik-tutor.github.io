@@ -236,3 +236,14 @@ def test_magnet_feel_preferences():
     default = {"magnet": "medium", "sound": True, "vibrate": True}
     assert out["empty"] == out["odd"] == default
     assert out["saved"] == {"magnet": "strong", "sound": False, "vibrate": False}
+
+
+def test_keep_alive_signal_is_inaudible_but_not_digital_silence():
+    # Bluetooth headsets, HDMI and power-saving sound cards fall asleep on digital
+    # silence (all-zero samples) and need 0.1-0.3 s to wake: a short "xoạch" played
+    # into a sleeping output is swallowed whole. A faint noise keeps them awake, so it
+    # must be non-zero in 16-bit output yet below what Chrome counts as audible.
+    import math
+    level = js("return L.KEEP_ALIVE_LEVEL;")
+    assert level * 32768 >= 2                  # at least a couple of 16-bit steps: not "silence"
+    assert 20 * math.log10(level) < -72.3      # Chrome's audible threshold is about -72.25 dBFS

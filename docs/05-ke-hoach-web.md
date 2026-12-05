@@ -182,15 +182,25 @@ là nhựa miết lên nhựa, nên:
   lại phía sau, cú hút "-ch" nổi lên: tiếng gọn;
 - **kết cấu = nhiễu cắt thành "hạt" 0,5–2 ms** với cường độ ngẫu nhiên: tiếng lạo xạo giòn
   của mép các mảnh trượt qua nhau, không phải tiếng xì đều;
-- **màu = lọc dải quanh 2,6–4 kHz cộng high-shelf +6 dB từ 4,5 kHz**: tiếng nhựa sáng, khô;
-- **lúc nam châm bắt**: thêm một tiếng "-ch" 12 ms, và rung trên điện thoại;
-- **một bộ giới hạn** (DynamicsCompressor, ngưỡng −4 dB, tỉ số 20) trước loa: nhiều nước
-  chồng nhau khi finger trick cũng không bị vỡ tiếng.
+- **màu = lọc dải quanh 2–3 kHz cộng high-shelf +3 dB từ 3,5 kHz**: tiếng nhựa sáng, khô,
+  nhưng vẫn nằm trong dải mà loa nào, tai nghe nào cũng phát được;
+- **lúc nam châm bắt**: thêm một tiếng "-ch" 14 ms, và rung trên điện thoại;
+- **một bộ cắt mềm** (WaveShaper: tuyến tính tới 0,7 rồi uốn êm về 1) trước loa: tiếng chồng
+  nhau không bị vỡ, mà không có độ trễ hay thời gian "attack" như bộ nén.
+
+**Bài học: tiếng ngắn có thể bị thiết bị nuốt mất.** Tai nghe/loa Bluetooth, loa HDMI và card
+âm thanh tiết kiệm điện tự ngủ khi chỉ nhận toàn mẫu 0, và cần 0,1–0,3 giây để thức dậy. Một
+tiếng "xoạch" 150 ms phát vào lúc đó bị nuốt trọn. Biểu tượng loa trên tab vẫn sáng, video
+(phát liên tục) vẫn nghe được, nhưng tiếng xoay thì không. Cách chữa là giữ thiết bị luôn
+thức: khi bật tiếng và trang đang hiển thị, phát liên tục một nhiễu cực nhỏ
+`KEEP_ALIVE_LEVEL = 1e-4` (−80 dBFS). Mức này khoảng 3 bậc của âm 16-bit nên không phải
+"im lặng", nhưng thấp hơn ngưỡng Chrome coi là có tiếng (−72,25 dBFS) và thấp hơn xa ngưỡng
+nghe. Test kiểm tra cả hai cận.
 
 Mọi con số chỉnh tiếng nằm chung trong hằng `SOUND` (`app.js`). Để chỉnh có số liệu thay vì
-chỉ nghe bằng tai, có thể render tiếng *sau bộ lọc* bằng `OfflineAudioContext`. Lần chỉnh
-"sáng hơn, to hơn, gọn hơn" đo được (nam châm Vừa, một nước R): to hơn ~7 dB, tần số đặc
-trưng ~4,8 → ~6,8 kHz, phần to 120 → 30 ms, cả tiếng 355 → 155 ms.
+chỉ nghe bằng tai, có thể render tiếng *sau bộ lọc* bằng `OfflineAudioContext`. So với bản
+đầu (nam châm Vừa, một nước R): đỉnh 0,39 → 0,93, tần số đặc trưng ~4,8 → ~5,6 kHz, phần to
+120 → 40 ms, cả tiếng 355 → 175 ms.
 
 Nam châm càng mạnh thì cú hút càng nhanh, nên tiếng càng ngắn và gắt; R2 qua rãnh giữa nên
 kêu "xoạch xoạch". Test kiểm tra đường bao: đỉnh nằm ngay sau điểm bắt, vùng to ngắn hơn
