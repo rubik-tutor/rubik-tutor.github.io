@@ -306,3 +306,11 @@ def test_every_piece_is_a_closed_box_that_never_pokes_into_its_neighbours():
         assert 0 <= px(v["--inset"]) < face / 2
     renderer = resources.files("rubik.web").joinpath("renderer3d.js").read_text()
     assert "translateZ(var(--depth" in renderer           # the renderer follows the skin
+
+
+def test_no_thin_bright_rims_that_shimmer_when_a_face_tilts():
+    # A 2 px white inset line aliases on a tilted, moving face: it flickers. Gloss comes
+    # from per-face lighting (renderer3d.faceLight) instead.
+    css = resources.files("rubik.web.app").joinpath("app.css").read_text()
+    assert not re.search(r"inset[^;{}]*rgba\(255, 255, 255", css)
+    assert "var(--gloss" in css and "var(--light" in css

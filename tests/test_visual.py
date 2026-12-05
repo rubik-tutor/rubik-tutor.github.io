@@ -194,3 +194,51 @@ def test_turn_sound_follows_the_speed_of_the_layer():
     # A half turn with magnets snaps twice: one loud burst in each half.
     assert max(half[:200]) > 0.8 and max(half[200:]) > 0.8
     assert min(half[170:230]) < 0.2                                  # resting on the middle magnet
+
+
+# -- lighting: a gloss that follows the light, not the sticker ------------------------------
+@pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+def test_view_normal_follows_the_camera():
+    out = _renderer("""
+        const I = [[1,0,0],[0,1,0],[0,0,1]], rr = (v) => v.map(x => Math.round(x * 1000) / 1000 + 0);
+        return {
+          front: rr(r.viewNormal(I, [0, 0, 1], {rx: 0, ry: 0})),
+          upFromAbove: rr(r.viewNormal(I, [0, 1, 0], {rx: -90, ry: 0})),
+          rightAfterY: rr(r.viewNormal(I, [1, 0, 0], {rx: 0, ry: -90})),
+        };
+    """)
+    assert out["front"] == [0, 0, 1]                     # front face looks at the viewer
+    assert out["upFromAbove"] == [0, 0, 1]               # camera above: the U face faces us
+    assert out["rightAfterY"] == [0, 0, 1]               # orbit 90°: the R face comes to the front
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+def test_faces_are_lit_by_their_angle_to_the_light():
+    out = _renderer("""
+        const L = r.LIGHT, H = r.GLOSS_DIR, n = (v) => { const k = Math.hypot(...v); return v.map(x => x / k); };
+        return {
+          toLight: r.faceLight(L), away: r.faceLight(L.map(x => -x)),
+          viewer: r.faceLight([0, 0, 1]), half: r.faceLight(H), edgeOn: r.faceLight(n([1, 0, 0.05])),
+        };
+    """)
+    for v in out.values():
+        assert 0 <= v["light"] <= 1 and 0 <= v["gloss"] <= 1
+    assert out["toLight"]["light"] == 1                  # full light
+    assert 0.72 <= out["away"]["light"] < 0.8            # ambient floor: yellow must not turn olive
+    assert out["half"]["gloss"] > 0.99                   # the highlight peaks at GLOSS_DIR
+    assert out["viewer"]["gloss"] < out["half"]["gloss"]
+    assert out["edgeOn"]["gloss"] < 0.05                 # and is a tight spot, not a wash
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+def test_at_rest_the_top_face_shines_and_the_sides_do_not():
+    # Default camera (rx -28°, ry -38°): a glossy cube should show its sheen on the top
+    # face, so UV and matte differ at a glance; front and right stay readable.
+    out = _renderer("""
+        const I = [[1,0,0],[0,1,0],[0,0,1]], cam = {rx: -28, ry: -38};
+        return Object.fromEntries([['U', [0,1,0]], ['F', [0,0,1]], ['R', [1,0,0]]]
+          .map(([k, n]) => [k, r.faceLight(r.viewNormal(I, n, cam))]));
+    """)
+    assert out["U"]["gloss"] > 0.3
+    assert out["F"]["gloss"] < 0.05 and out["R"]["gloss"] < 0.05
+    assert min(v["light"] for v in out.values()) >= 0.78    # front and right stay bright

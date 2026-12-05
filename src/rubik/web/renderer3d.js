@@ -6,6 +6,7 @@
  *   - a cubie's pose is a 4x4 matrix built from its integer position/orientation
  *   - a move animates the layer with Rodrigues' rotation, then bakes the quarter turn
  *   - optional magnets: each quarter holds, snaps past its slot and settles
+ *   - per-face lighting (--light, --gloss) from the face's angle to a fixed light
  *
  * Our frame has y pointing up, CSS has y pointing down, so every matrix M is
  * conjugated by F = diag(1, -1, 1) before it becomes a CSS matrix3d().
@@ -40,6 +41,40 @@ function cssMatrix(R, t) {
   const f = [1, -1, 1], m = (i, j) => R[i][j] * f[i] * f[j];
   return `matrix3d(${m(0, 0)},${m(1, 0)},${m(2, 0)},0,${m(0, 1)},${m(1, 1)},${m(2, 1)},0,` +
          `${m(0, 2)},${m(1, 2)},${m(2, 2)},0,${t[0]},${-t[1]},${t[2]},1)`;
+}
+
+/*
+ * Lighting. A glossy (UV-coated) cube shines where a face meets the light at the right
+ * angle, so the highlight belongs to the *light*, not to the sticker: all stickers of
+ * one face plane shine alike, and a turning layer's stickers brighten and fade together.
+ * Each face gets two numbers, which CSS turns into overlays:
+ *   --light  diffuse (Lambert): 1 facing the light, AMBIENT facing away (never darker,
+ *            so colours stay easy to recognise);
+ *   --gloss  specular (Phong-like): a broad sheen plus a tight glint, peaking when the
+ *            face's normal points along GLOSS_DIR.
+ * Coordinates are the viewer's, CSS style: x right, y down, z towards the viewer.
+ */
+const LIGHT = (() => { const v = [-0.2, -0.5, 0.85], k = Math.hypot(...v); return v.map((x) => x / k); })();
+const AMBIENT = 0.75;
+// Where the sheen peaks. Blinn-Phong would use the half-vector of LIGHT and the viewer;
+// a separate "key light" for the gloss lets the top face shine in the default view
+// while LIGHT keeps the front and right faces well lit.
+const GLOSS_DIR = (() => { const v = [0, -0.674, 0.739], k = Math.hypot(...v); return v.map((x) => x / k); })();
+
+/** Normal of a face in viewer coordinates: cubie pose R, face normal in the cubie, camera. */
+function viewNormal(R, local, camera) {
+  const n = matVec(R, local);                         // our frame (y up)
+  const [x, y, z] = [n[0], -n[1], n[2]];              // CSS frame (y down)
+  const a = camera.ry * Math.PI / 180, b = camera.rx * Math.PI / 180;
+  const x1 = Math.cos(a) * x + Math.sin(a) * z, z1 = -Math.sin(a) * x + Math.cos(a) * z;   // rotateY
+  return [x1, Math.cos(b) * y - Math.sin(b) * z1, Math.sin(b) * y + Math.cos(b) * z1];     // rotateX
+}
+
+/** {light, gloss} of a face whose viewer-space normal is n (see above). */
+function faceLight(n) {
+  const d = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+  const h = Math.max(0, n[0] * GLOSS_DIR[0] + n[1] * GLOSS_DIR[1] + n[2] * GLOSS_DIR[2]);
+  return { light: Math.min(1, AMBIENT + (1 - AMBIENT) * d), gloss: Math.min(1, 0.6 * h ** 6 + 0.4 * h ** 60) };
 }
 
 /** Ease-in-out curve for animations (0..1 -> 0..1). */
@@ -135,9 +170,11 @@ class CubeRenderer {
       if (cubie.home.every((v) => v === 0)) continue; // the hidden core
       const el = document.createElement("div");
       el.className = "cubie";
+      el.faces = [];
       for (const [normal, css] of Object.entries(FACE_CSS)) {
         const face = document.createElement("div");
         face.className = "face";
+        el.faces.push({ face, normal: normal.split(",").map(Number), light: -1, gloss: -1 });
         // --depth (set by the app's skin) keeps each piece a closed box: depth = face / 2.
         face.style.transform = `${css} translateZ(var(--depth, ${RENDER_SIZE / 2 - 1}px))`;
         const sticker = cubie.stickers.find((s) => s.normal.join(",") === normal);
@@ -174,6 +211,12 @@ class CubeRenderer {
       let R = cubie.orient, t = cubie.pos.map((v) => v * RENDER_SIZE);
       if (animated && animated.has(cubie)) { R = matMul(anim, R); t = matVec(anim, t); }
       el.style.transform = cssMatrix(R, t);
+      for (const f of el.faces) {
+        const { light, gloss } = faceLight(viewNormal(R, f.normal, this.camera));
+        // Only touch the style when the value visibly changes: fewer repaints.
+        if (Math.abs(light - f.light) > 0.004) { f.light = light; f.face.style.setProperty("--light", light.toFixed(3)); }
+        if (Math.abs(gloss - f.gloss) > 0.004) { f.gloss = gloss; f.face.style.setProperty("--gloss", gloss.toFixed(3)); }
+      }
     }
   }
 
@@ -231,5 +274,5 @@ class CubeRenderer {
 
 if (typeof module !== "undefined") {
   module.exports = { rotationMatrix, cssMatrix, ease, magnetEase, turnProgress, snapTimes,
-                     turnSpeedEnvelope, turnDuration };
+                     turnSpeedEnvelope, turnDuration, LIGHT, GLOSS_DIR, viewNormal, faceLight };
 }

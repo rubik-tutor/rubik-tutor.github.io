@@ -174,6 +174,22 @@ trước-sau của các mặt phẳng cắt nhau không ổn định, nên **nh�
 `face = 2·depth` (59px, tràn viền 60px), `face ≤ 60`, góc hộp bo 2px; dáng của skin
 (khung đen, độ bo) nằm *bên trong* mặt, ở sticker. Test kiểm tra đủ mọi skin × viền.
 
+**Ánh sáng theo góc của mặt, không vẽ sẵn lên sticker.** Bản đầu vẽ độ bóng UV bằng một
+gradient chéo *dán trên mỗi sticker*, cộng viền sáng 2px. Có hai lỗi: đường mảnh tương phản
+cao bị răng cưa nên lấp lánh khi mặt nghiêng; và vệt bóng xoay theo sticker, nên sau vài nước
+mỗi sticker bóng một hướng, còn lúc xoay thì các vệt bóng nhảy loạn. Ở khối thật, độ bóng
+đến từ *ánh sáng*: mọi sticker trên cùng một mặt phẳng sáng như nhau. Giờ `renderer3d.js`
+tính cho từng mặt pháp tuyến trong hệ toạ độ người xem (`viewNormal`), rồi
+`faceLight` cho hai số mà CSS biến thành lớp phủ:
+
+- `--light` (Lambert): `0,75 + 0,25·max(0, n·L)`; mức nền 0,75 để vàng không ngả màu ô liu;
+- `--gloss` (chỉ UV): `0,6·h⁶ + 0,4·h⁶⁰`, với `h = n·GLOSS_DIR`, gồm một lớp bóng rộng và một
+  điểm loé hẹp. Hướng bóng được chọn để ở góc nhìn mặc định mặt trên bóng, còn mặt trước và
+  mặt phải thì không.
+
+Lớp đang xoay vì thế sáng lên hoặc mờ đi *cùng lúc* và *mượt*. Test kiểm tra pháp tuyến theo
+camera, các mức sáng, và cấm viền sáng mảnh trong CSS.
+
 **Hạt nhám của Matte là ảnh bitmap**, không phải bộ lọc SVG `feTurbulence`. Ảnh SVG trong
 phần tử biến đổi 3D bị raster lại theo từng tỉ lệ và có thể trống một khung. Hạt là ảnh nhiễu
 24×24 tạo một lần bằng canvas, phóng 2 lần cho mềm, vì nhiễu từng điểm ảnh sẽ lấp lánh
