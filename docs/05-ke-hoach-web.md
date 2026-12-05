@@ -129,6 +129,16 @@ trọn bộ hoặc không nhận gì. Test chạy engine trong Node cũng phải
 nếu không, Node nạp *hai bản* của cùng một module (một có, một không có phiên bản), mỗi bản
 có trạng thái riêng.
 
+**Nhãn "Giai đoạn".** Nhãn chẩn đoán khối *từ đầu* (`cfop_stage`). Cách đó chỉ có nghĩa
+*giữa hai công thức*: ở giữa `F R U R' U' F'`, một cạnh của cross đang bị nhấc lên, nên khối
+"đang ở giai đoạn Cross" cho tới nước F' cuối. Vì vậy:
+
+- khi phát lời giải, nhãn là giai đoạn chẩn đoán ở **đầu bước đang phát** (`stepAtCursor`,
+  tính sẵn cho mọi bước), và cập nhật ngay sau mỗi nước;
+- khi chạy một chuỗi nước (thư viện công thức, "Làm bước này"), chỉ chẩn đoán khi không còn
+  nước nào đang chờ;
+- câu trả lời về muộn hơn một yêu cầu mới thì bị bỏ (số thứ tự `stageSeq`).
+
 ## 6. Giao diện khối (skin)
 
 Khối thật được phân biệt bởi ba thứ, và skin cũng tách đúng ba thứ đó:
@@ -195,7 +205,9 @@ tiếng "xoạch" 150 ms phát vào lúc đó bị nuốt trọn. Biểu tượn
 thức: khi bật tiếng và trang đang hiển thị, phát liên tục một nhiễu cực nhỏ
 `KEEP_ALIVE_LEVEL = 1e-4` (−80 dBFS). Mức này khoảng 3 bậc của âm 16-bit nên không phải
 "im lặng", nhưng thấp hơn ngưỡng Chrome coi là có tiếng (−72,25 dBFS) và thấp hơn xa ngưỡng
-nghe. Test kiểm tra cả hai cận.
+nghe. Test kiểm tra cả hai cận. Dù vậy Chrome vẫn hiện biểu tượng loa khi nhiễu này chạy, nên nó
+chỉ chạy *quanh lúc xoay*: bật từ lúc ngón tay chạm xuống hoặc phím bấm (sớm hơn tiếng xoay
+khoảng 0,1 giây, đủ để thiết bị thức), và tắt `KEEP_ALIVE_MS = 4000` sau tiếng cuối cùng.
 
 Mọi con số chỉnh tiếng nằm chung trong hằng `SOUND` (`app.js`). Để chỉnh có số liệu thay vì
 chỉ nghe bằng tai, có thể render tiếng *sau bộ lọc* bằng `OfflineAudioContext`. So với bản

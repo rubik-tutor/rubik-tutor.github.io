@@ -246,4 +246,23 @@ def test_keep_alive_signal_is_inaudible_but_not_digital_silence():
     import math
     level = js("return L.KEEP_ALIVE_LEVEL;")
     assert level * 32768 >= 2                  # at least a couple of 16-bit steps: not "silence"
-    assert 20 * math.log10(level) < -72.3      # Chrome's audible threshold is about -72.25 dBFS
+    assert 20 * math.log10(level) < -72.3      # far below hearing (and Chrome's -72.25 dBFS threshold)
+
+
+def test_step_at_cursor_names_the_step_being_played():
+    # Mid-algorithm the cube is in a transient state (F R U R' U' F' lifts a cross
+    # edge until the last F'), so re-diagnosing it would say "Cross" in the middle of
+    # OLL. During playback the label follows the step being played instead.
+    out = js("""
+        const steps = [{moves: ['x2']}, {moves: ['F', 'R']}, {moves: []}, {moves: ['U', 'R', "U'"]}];
+        return [0, 1, 2, 3, 4, 5, 6].map(c => L.stepAtCursor(steps, c));
+    """)
+    #       cursor: 0  1  2  3  4  5  6 (= all 6 moves done)
+    assert out == [0, 1, 1, 3, 3, 3, None]   # the empty step is never "being played"
+
+
+def test_keep_alive_runs_only_around_turning():
+    # Long enough to bridge the pauses of a finger-trick session, short enough that
+    # the browser's speaker icon clears soon after you stop turning.
+    ms = js("return L.KEEP_ALIVE_MS;")
+    assert 2000 <= ms <= 5000

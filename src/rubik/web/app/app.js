@@ -94,15 +94,52 @@
     hist.scrollLeft = hist.scrollWidth;
     renderPlayback();
     clearTimeout(stateTimer);
-    stateTimer = setTimeout(refreshStage, 300);
+    const p = playback;
+    // A playback label is precomputed: show it now. A diagnosis waits for a pause.
+    if (p && !p.stale && p.labels && stepAtCursor(p.steps, p.cursor) !== null) refreshStage();
+    else stateTimer = setTimeout(refreshStage, 300);
+  }
+  /*
+   * The stage chip diagnoses the cube from scratch (rubik.tutor.cfop_stage), which is
+   * only meaningful between algorithms: halfway through F R U R' U' F' a cross edge is
+   * lifted, so the cube "is" at the Cross stage until the final F'. Hence:
+   *   - during playback of a solution, show the stage diagnosed at the start of the
+   *     step being played (precomputed in playbackLabels);
+   *   - otherwise diagnose only when no queued move is still coming;
+   *   - drop answers that arrive after a newer label was asked for.
+   */
+  let stageSeq = 0;
+  function showStage(s) {
+    const chip = $("stageChip");
+    chip.className = "chip" + (s.valid && s.solved ? " good" : "");
+    chip.textContent = !s.valid ? "Khối không hợp lệ" : s.solved ? "Đã giải xong" : `Giai đoạn: ${s.stage}`;
   }
   async function refreshStage() {
-    const chip = $("stageChip");
+    const seq = ++stageSeq;
+    const p = playback;
+    if (p && !p.stale && p.labels) {
+      const i = stepAtCursor(p.steps, p.cursor);
+      if (i !== null) return showStage(p.labels[i]);
+    }
+    if (queued > 0) return;                 // more moves coming: diagnose after the last
     try {
       const s = await call("state", { facelets: view.facelets(), cross: crossFace() });
-      chip.className = "chip" + (s.solved ? " good" : "");
-      chip.textContent = !s.valid ? "Khối không hợp lệ" : s.solved ? "Đã giải xong" : `Giai đoạn: ${s.stage}`;
-    } catch (e) { chip.className = "chip bad"; chip.textContent = "Lỗi bộ giải"; }
+      if (seq === stageSeq) showStage(s);
+    } catch (e) {
+      if (seq === stageSeq) { $("stageChip").className = "chip bad"; $("stageChip").textContent = "Lỗi bộ giải"; }
+    }
+  }
+  /** The stage at the start of every step of a solution: clean states, between algorithms. */
+  async function playbackLabels(p) {
+    const model = new CubeModel(DATA.geometry, DATA.moves, p.start);
+    const labels = [];
+    for (const step of p.steps) {
+      const facelets = model.facelets();
+      labels.push(await call("state", { facelets, cross: faceOfColor(facelets, $("crossColor").value) || "D" }));
+      step.moves.forEach((m) => model.apply(m));
+    }
+    p.labels = labels;
+    if (playback === p) refreshStage();
   }
 
   // -- move pad & keyboard ------------------------------------------------------------
@@ -147,7 +184,8 @@
     const out = $("solveOut");
     const flat = [];
     data.steps.forEach((s, i) => s.moves.forEach((m) => flat.push({ move: m, step: i })));
-    playback = { start: data.start, flat, cursor: 0, stale: false, playing: false, steps: data.steps };
+    playback = { start: data.start, flat, cursor: 0, stale: false, playing: false, steps: data.steps, labels: null };
+    playbackLabels(playback).catch(() => {});
     history.clear();
     const summary = el("div", "summary");
     summary.append(el("span", "big", String(data.count)), el("span", "", "nước"),
@@ -473,6 +511,18 @@
     keepAlive.connect(ctx.destination);
     keepAlive.start();
   }
+  /** Keep the output awake from now until KEEP_ALIVE_MS after the last call. */
+  let keepAliveTimer = null;
+  function wakeOutput() {
+    if (!feel || !feel.sound || !audio) return;
+    keepOutputAwake(true);
+    clearTimeout(keepAliveTimer);
+    keepAliveTimer = setTimeout(() => keepOutputAwake(false), KEEP_ALIVE_MS);
+  }
+  // A touch or key press comes ~0.1 s before the turn it starts: wake the output then,
+  // so a sleepy Bluetooth/HDMI device is up by the time the "xoạch" plays.
+  document.addEventListener("pointerdown", wakeOutput, true);
+  document.addEventListener("keydown", wakeOutput, true);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) keepOutputAwake(false);
   });
@@ -490,7 +540,7 @@
     silent.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
     silent.connect(ctx.destination);
     silent.start();
-    keepOutputAwake(true);
+    wakeOutput();
     if (ctx.state === "running") {
       document.removeEventListener("pointerdown", unlockAudio, true);
       document.removeEventListener("keydown", unlockAudio, true);
@@ -512,7 +562,7 @@
     if (!feel.sound) return;
     const ctx = audioContext();
     if (!ctx) return;
-    keepOutputAwake(true);
+    wakeOutput();
     const rate = ctx.sampleRate, tail = SOUND.tailMs / 1000;
     const length = Math.ceil(rate * (duration / 1000 + tail));
     const buffer = ctx.createBuffer(1, length, rate);
@@ -579,7 +629,10 @@
       b.dataset.key = key;
       b.onclick = () => {
         feel[key] = !feel[key]; applyFeel();
-        if (key === "sound") { keepOutputAwake(feel.sound); if (feel.sound) turnSound({ duration: 420, quarters: 1, strength: 0.65 }); }
+        if (key === "sound") {
+          if (feel.sound) turnSound({ duration: 420, quarters: 1, strength: 0.65 });
+          else keepOutputAwake(false);
+        }
       };
       $("feedback").appendChild(b);
     }

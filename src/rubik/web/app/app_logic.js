@@ -55,6 +55,21 @@ function netLayout() {
   return cells;
 }
 
+/**
+ * Index of the step whose next move is number `cursor` (0-based) of the whole solution,
+ * or null once every move is done. Steps without moves are skipped: they are never
+ * "being played".
+ */
+function stepAtCursor(steps, cursor) {
+  let start = 0;
+  for (let i = 0; i < steps.length; i++) {
+    const end = start + steps[i].moves.length;
+    if (cursor < end) return i;
+    start = end;
+  }
+  return null;
+}
+
 /** How many stickers of each colour (a valid cube has 9 of each). */
 function colorCounts(facelets) {
   const counts = Object.fromEntries([...FACE_ORDER].map((c) => [c, 0]));
@@ -191,9 +206,15 @@ const MAGNETS = [
  * (Bluetooth, HDMI, power-saving sound cards) sleep on digital silence and swallow the
  * first 0.1-0.3 s of the next sound: a whole short "xoạch". 1e-4 (-80 dBFS) is about
  * 3 steps of 16-bit audio, so not silence, yet far below hearing and below Chrome's
- * "audible" threshold (-72.25 dBFS), so the tab shows no speaker icon for it.
+ * "audible" threshold (-72.25 dBFS).
  */
 const KEEP_ALIVE_LEVEL = 1e-4;
+/**
+ * The keep-alive runs only around turning: from the first touch or key press until
+ * this long after the last sound. Browsers show a speaker icon on the tab while any
+ * audio plays, however faint, so it must not run forever.
+ */
+const KEEP_ALIVE_MS = 4000;
 
 /** Saved feel (JSON from localStorage) -> a valid {magnet, sound, vibrate}. */
 function readFeelPrefs(text) {
@@ -269,6 +290,6 @@ function readSkinPrefs(text) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { invertToken, MoveHistory, netLayout, colorCounts, faceOfColor, topViewSVG,
-                     SKINS, FINISHES, BORDERS, INNERS, MAGNETS, KEEP_ALIVE_LEVEL, readFeelPrefs, finishColor, skinStyle, chooseSkin, readSkinPrefs };
+  module.exports = { invertToken, MoveHistory, stepAtCursor, netLayout, colorCounts, faceOfColor, topViewSVG,
+                     SKINS, FINISHES, BORDERS, INNERS, MAGNETS, KEEP_ALIVE_LEVEL, KEEP_ALIVE_MS, readFeelPrefs, finishColor, skinStyle, chooseSkin, readSkinPrefs };
 }
