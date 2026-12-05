@@ -120,6 +120,15 @@ cùng ngân sách nó chứng minh được nhiều hơn (`tutor.js` 1,5 giây, 
 hồ chỉ chạy sau khi bảng tra đã dựng xong). Bảng tra dựng trong bộ nhớ khoảng 2 giây mỗi lần
 mở trang, trong Web Worker để giao diện không bị đứng.
 
+**Phiên bản theo nội dung.** GitHub Pages cho trình duyệt giữ *từng tệp* trong cache 10
+phút, nên ngay sau một lần deploy trình duyệt có thể chạy `app.js` mới với `renderer3d.js` cũ.
+Lỗi này đã xảy ra thật: tiếng xoay im hẳn, vì bộ vẽ cũ chưa có `onTurn`. `rubik.site` vì thế
+gắn `?v=<hash nội dung>` vào mọi liên kết giữa các tệp: thẻ script/css, URL của worker, và
+mọi lệnh `import` trong engine. Nội dung đổi thì URL đổi, nên một lần deploy được nhận
+trọn bộ hoặc không nhận gì. Test chạy engine trong Node cũng phải import đúng URL có `?v=`;
+nếu không, Node nạp *hai bản* của cùng một module (một có, một không có phiên bản), mỗi bản
+có trạng thái riêng.
+
 ## 6. Giao diện khối (skin)
 
 Khối thật được phân biệt bởi ba thứ, và skin cũng tách đúng ba thứ đó:

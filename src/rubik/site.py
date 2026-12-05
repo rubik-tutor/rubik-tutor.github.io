@@ -17,7 +17,9 @@ The *algorithms* (search, CFOP, two-phase) are ported by hand — and
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from functools import cache
 from importlib import resources
 from pathlib import Path
@@ -65,12 +67,49 @@ def _data_module() -> bytes:
     return (header + f"export default {payload};\n").encode()
 
 
+def asset_version(files: dict[str, bytes] | None = None) -> str:
+    """A short hash of the content of every file: it changes whenever any file does."""
+    files = _raw_files() if files is None else files
+    digest = hashlib.sha256()
+    for name in sorted(files):
+        digest.update(name.encode() + b"\0" + files[name] + b"\0")
+    return digest.hexdigest()[:10]
+
+
+def _with_version(files: dict[str, bytes], version: str) -> dict[str, bytes]:
+    """Append ``?v=<version>`` to every link between the site's own files.
+
+    A static host lets browsers cache each file on its own (GitHub Pages: 10 minutes),
+    so right after a deploy a browser could run a new ``app.js`` with an old
+    ``renderer3d.js``. A version in every URL makes a deploy all-or-nothing: new
+    content means new URLs, which no cache has seen. Covered: the page's scripts and
+    style sheet, the worker started by app.js, and the engine's module imports.
+    """
+    tag = f"?v={version}"
+    out = dict(files)
+    out["index.html"] = re.sub(rb'((?:src|href)="static/[^"?]+)"', rb'\1' + tag.encode() + b'"', files["index.html"])
+    out["static/app.js"] = files["static/app.js"].replace(
+        b'"static/engine/worker.js"', b'"static/engine/worker.js' + tag.encode() + b'"')
+    for name, data in files.items():
+        if name.startswith("static/engine/") and name.endswith(".js"):
+            out[name] = re.sub(rb'(from "\./[^"?]+\.js)"', rb'\1' + tag.encode() + b'"', data)
+    return out
+
+
 @cache
 def site_files() -> dict[str, bytes]:
     """Path (relative to the site root) -> bytes, for every file of the site.
 
     Paths are relative on purpose: GitHub Pages serves a project at ``/<repo>/``.
+    Links between the files carry a content version (see :func:`_with_version`).
     """
+    files = _raw_files()
+    return _with_version(files, asset_version(files))
+
+
+@cache
+def _raw_files() -> dict[str, bytes]:
+    """The site's files as they are in the package, before versioning."""
     web = resources.files("rubik.web")
     app = web.joinpath("app")
     files = {

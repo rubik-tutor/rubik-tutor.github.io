@@ -48,6 +48,7 @@ def test_index_page(base_url):
 @pytest.mark.parametrize("name, ctype", [
     ("cube_model.js", "text/javascript"), ("renderer3d.js", "text/javascript"), ("app.js", "text/javascript"),
     ("app.css", "text/css"), ("engine/worker.js", "text/javascript"), ("engine/data.js", "text/javascript"),
+    ("app.js?v=0123456789", "text/javascript"),  # the cache-busting version is ignored
 ])
 def test_site_files_are_served(base_url, name, ctype):
     # Module workers require a JavaScript MIME type, or the browser refuses to run them.

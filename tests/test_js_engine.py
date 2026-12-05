@@ -15,6 +15,7 @@ tests also check that the build contains everything the engine imports.
 """
 
 import json
+import re
 import shutil
 import subprocess
 from collections import Counter
@@ -25,7 +26,7 @@ from rubik import api
 from rubik.cube import MOVES, Cube
 from rubik.cubie import CubieCube, InvalidCube
 from rubik.notation import invert, move_count, parse, random_scramble, simplify
-from rubik.site import build_site, site_files
+from rubik.site import asset_version, build_site, site_files
 
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
@@ -45,7 +46,10 @@ def js(engine_dir):
     """Run an async JS function body with every engine module imported; return its JSON."""
 
     def run(body: str, timeout: float = 120):
-        imports = "\n".join(f"import * as {m} from {json.dumps((engine_dir / (m + '.js')).as_uri())};"
+        # Same URLs as in the browser, version included: a module imported once with
+        # and once without "?v=" would be two separate copies with separate state.
+        version = asset_version()
+        imports = "\n".join(f"import * as {m} from {json.dumps((engine_dir / (m + '.js')).as_uri() + '?v=' + version)};"
                             for m in MODULES)
         script = f"{imports}\nconst out = await (async () => {{ {body} }})();\n" \
                  "process.stdout.write(JSON.stringify(out));"
@@ -79,6 +83,23 @@ def test_site_has_the_app_the_engine_and_its_data():
     index = files["index.html"].decode()
     assert 'src="/' not in index and 'href="/' not in index
     assert ".nojekyll" in files  # keep GitHub Pages from running Jekyll
+
+
+def test_every_asset_link_carries_the_content_version():
+    # GitHub Pages lets browsers cache each file for 10 minutes. Right after a deploy a
+    # browser could mix a new app.js with an old renderer3d.js and break. A version
+    # computed from the content of every file, on every link, makes a deploy all-or-nothing.
+    files = site_files()
+    v = asset_version()
+    assert re.fullmatch(r"[0-9a-f]{10}", v)
+    refs = re.findall(r'(?:src|href)="(static/[^"]+)"', files["index.html"].decode())
+    assert len(refs) == 5 and all(r.endswith("?v=" + v) for r in refs), refs
+    assert f'"static/engine/worker.js?v={v}"' in files["static/app.js"].decode()
+    for name, data in files.items():
+        if name.startswith("static/engine/") and name.endswith(".js"):
+            imports = re.findall(r'from "(\./[^"]+)"', data.decode())
+            assert all(i.endswith("?v=" + v) for i in imports), (name, imports)
+    assert asset_version({"a": b"1"}) != asset_version({"a": b"2"})
 
 
 def test_engine_data_comes_from_python(js):
