@@ -512,7 +512,14 @@
   /** Start (or stop) the inaudible noise that keeps a sleepy output awake (see KEEP_ALIVE_LEVEL). */
   let keepAlive = null;
   function keepOutputAwake(on) {
-    if (!on) { if (keepAlive) { keepAlive.stop(); keepAlive.disconnect(); keepAlive = null; } return; }
+    if (!on) {
+      if (keepAlive) { keepAlive.stop(); keepAlive.disconnect(); keepAlive = null; }
+      // Idle: suspend the whole context. Silence alone is not enough: while the context
+      // runs, the browser keeps an audio stream open and may show the tab's speaker
+      // icon. The next touch or key press resumes it (wakeOutput).
+      if (audio && audio.state === "running") audio.suspend().catch(() => {});
+      return;
+    }
     if (keepAlive) return;
     const ctx = audioContext();
     if (!ctx) return;
@@ -524,7 +531,7 @@
     keepAlive.connect(ctx.destination);
     keepAlive.start();
   }
-  /** Keep the output awake from now until KEEP_ALIVE_MS after the last call. */
+  /** Resume audio and keep the output awake from now until KEEP_ALIVE_MS after the last call. */
   let keepAliveTimer = null;
   function wakeOutput() {
     if (!feel || !feel.sound || !audio) return;

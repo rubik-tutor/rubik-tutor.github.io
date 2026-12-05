@@ -237,6 +237,9 @@ thức: khi bật tiếng và trang đang hiển thị, phát liên tục một 
 nghe. Test kiểm tra cả hai cận. Dù vậy Chrome vẫn hiện biểu tượng loa khi nhiễu này chạy, nên nó
 chỉ chạy *quanh lúc xoay*: bật từ lúc ngón tay chạm xuống hoặc phím bấm (sớm hơn tiếng xoay
 khoảng 0,1 giây, đủ để thiết bị thức), và tắt `KEEP_ALIVE_MS = 4000` sau tiếng cuối cùng.
+Tắt nhiễu thôi chưa đủ: chừng nào AudioContext còn chạy, trình duyệt vẫn mở một luồng âm
+thanh và có thể vẫn hiện biểu tượng loa. Vì vậy khi nghỉ, cả AudioContext được `suspend()`,
+và lần chạm tiếp theo sẽ `resume()` nó, đúng lúc cần đánh thức thiết bị.
 
 Mọi con số chỉnh tiếng nằm chung trong hằng `SOUND` (`app.js`). Để chỉnh có số liệu thay vì
 chỉ nghe bằng tai, có thể render tiếng *sau bộ lọc* bằng `OfflineAudioContext`. So với bản
