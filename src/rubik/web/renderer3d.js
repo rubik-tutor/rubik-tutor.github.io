@@ -82,6 +82,19 @@ function snapTimes(quarters, strength) {
 }
 
 /**
+ * The sound of a turn ("xoạch") is plastic sliding on plastic, so its loudness follows
+ * the layer's angular speed: n samples of |d angle / dt| over the move, scaled to max 1.
+ * With magnets the speed is low while held and spikes at the snap, so the sound is a
+ * short, sharp "xoạch" instead of an even "whoosh"; a half turn gives two of them.
+ */
+function turnSpeedEnvelope(quarters, strength, n) {
+  const xs = Array.from({ length: n + 1 }, (_, i) => turnProgress(i / n, quarters, strength));
+  const v = xs.slice(1).map((x, i) => Math.abs(x - xs[i]));
+  const top = Math.max(...v) || 1;
+  return v.map((s) => s / top);
+}
+
+/**
  * Duration of a move in ms. `queued` = moves still waiting behind it: a finger-trick
  * burst (R U R' U' tapped quickly) turns faster and faster, as real hands do, but
  * never faster than about a third of the normal time, so every move stays visible.
@@ -106,7 +119,8 @@ class CubeRenderer {
     this.elements = new Map();
     this.speed = 5;           // 1 (slow) .. 10 (fast)
     this.magnet = 0;          // magnet strength 0..1 (0: no magnets)
-    this.onSnap = null;       // called when a magnet grabs the layer (sound, vibration)
+    this.onSnap = null;       // called when a magnet grabs the layer (vibration, clack)
+    this.onTurn = null;       // called as a move starts: {duration, quarters, strength} (sound)
     this.colors = data.colors; // face letter -> CSS colour (a skin may replace it)
     this._enableOrbit();
     new ResizeObserver(() => this.draw()).observe(scene);
@@ -177,6 +191,7 @@ class CubeRenderer {
       const duration = reduce ? 0 : turnDuration(this.speed, n, queued);
       const snaps = snapTimes(n, this.magnet);
       let clicked = 0;
+      if (duration && this.onTurn) this.onTurn({ duration, quarters: n, strength: this.magnet });
       const start = performance.now();
       const frame = (now) => {
         const p = duration ? Math.min(1, (now - start) / duration) : 1;
@@ -214,5 +229,6 @@ class CubeRenderer {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { rotationMatrix, cssMatrix, ease, magnetEase, turnProgress, snapTimes, turnDuration };
+  module.exports = { rotationMatrix, cssMatrix, ease, magnetEase, turnProgress, snapTimes,
+                     turnSpeedEnvelope, turnDuration };
 }

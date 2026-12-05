@@ -54,8 +54,8 @@ Kiểu GAN, Kiểu MoYu, Kiểu QiYi (màu phỏng theo, gần đúng, không lo
 và **Bên trong** (màu nhựa ruột: theo skin, đen, trắng ngà, trắng, xám khói, xanh đêm).
 
 **Cảm giác xoay (nam châm):** như khối speedcube có nam châm — lớp bị giữ ở rãnh, rồi bị hút
-"tách" vào rãnh kế tiếp, vượt quá vài độ rồi dừng đúng 90° (lực Tắt / Nhẹ / Vừa / Mạnh), kèm
-tiếng click tổng hợp bằng Web Audio và rung nhẹ trên điện thoại. Bấm nhanh liên tiếp (finger
+"xoạch" vào rãnh kế tiếp, vượt quá vài độ rồi dừng đúng 90° (lực Tắt / Nhẹ / Vừa / Mạnh), kèm
+tiếng xoay tổng hợp bằng Web Audio (to nhỏ theo tốc độ lớp) và rung nhẹ trên điện thoại. Bấm nhanh liên tiếp (finger
 trick) thì các nước đang chờ xoay nhanh dần, tối đa gần gấp 3. Lựa chọn được nhớ trong trình duyệt (`localStorage`) và áp dụng cho cả khối
 3D lẫn hình ca OLL/PLL, bảng tô màu.
 

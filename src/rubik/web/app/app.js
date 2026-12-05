@@ -419,40 +419,70 @@
     }
   }
 
-  // -- feel: magnets, click sound, vibration ---------------------------------------------------
+  // -- feel: magnets, turning sound, vibration -----------------------------------------------
   const FEEL_KEY = "rubik-tutor.feel";
   let feel = null;
-  let audio = null, noise = null;
-  /**
-   * The click of a magnet: a very short burst of noise through a band-pass filter (the
-   * plastic "tick") over a low decaying tone (the "thock" of the pieces meeting).
-   * Synthesised with Web Audio, so the site ships no sound files.
-   */
-  function magnetClick(strength) {
-    if (feel.vibrate && navigator.vibrate) navigator.vibrate(Math.round(5 + 10 * strength));
-    if (!feel.sound) return;
+  let audio = null;
+  function audioContext() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
+    if (!Ctx) return null;
     audio = audio || new Ctx();
     if (audio.state === "suspended") audio.resume();
-    if (!noise) {
-      noise = audio.createBuffer(1, Math.ceil(audio.sampleRate * 0.03), audio.sampleRate);
-      const d = noise.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 4);
+    return audio;
+  }
+  /**
+   * The "xoạch" of a turn, synthesised (no sound files). A real turn sounds like plastic
+   * sliding on plastic, so:
+   *   - loudness follows the layer's speed (turnSpeedEnvelope): quiet while the magnet
+   *     holds, loudest at the snap, silent once it rests;
+   *   - the texture is noise chopped into random "grains" a few ms long: the rattle of
+   *     piece edges passing each other ("x-"), not a smooth hiss;
+   *   - a band-pass around 1.5-2.5 kHz gives the dry plastic colour.
+   */
+  function turnSound({ duration, quarters, strength }) {
+    if (!feel.sound) return;
+    const ctx = audioContext();
+    if (!ctx) return;
+    const rate = ctx.sampleRate, tail = 0.03;              // 30 ms ring-out after the move
+    const length = Math.ceil(rate * (duration / 1000 + tail));
+    const buffer = ctx.createBuffer(1, length, rate);
+    const data = buffer.getChannelData(0);
+    const points = Math.max(8, Math.round(duration / 2));   // one envelope point per 2 ms
+    const env = turnSpeedEnvelope(quarters, strength, points);
+    const moving = Math.ceil(rate * duration / 1000);
+    let grain = 1, grainLeft = 0;
+    for (let i = 0; i < length; i++) {
+      if (grainLeft-- <= 0) {                               // next grain: 1-4 ms, random level
+        grainLeft = Math.round(rate * (0.001 + 0.003 * Math.random()));
+        grain = 0.25 + 0.75 * Math.random() ** 2;
+      }
+      const e = i < moving ? env[Math.min(points - 1, Math.floor(i / moving * points))]
+                           : env[points - 1] * Math.exp(-(i - moving) / (rate * 0.008));
+      data[i] = (Math.random() * 2 - 1) * e ** 0.6 * grain;   // ** 0.6: the slide stays audible, the snap loudest
     }
-    const t = audio.currentTime;
-    const tick = audio.createBufferSource(); tick.buffer = noise;
-    const band = audio.createBiquadFilter(); band.type = "bandpass";
-    band.frequency.value = 1800 + 1600 * strength; band.Q.value = 1.4;
-    const tickGain = audio.createGain(); tickGain.gain.value = 0.18 + 0.3 * strength;
-    tick.connect(band).connect(tickGain).connect(audio.destination);
-    tick.start(t);
-    const thock = audio.createOscillator(); thock.frequency.value = 150 + 60 * strength;
-    const thockGain = audio.createGain();
-    thockGain.gain.setValueAtTime(0.12 + 0.18 * strength, t);
-    thockGain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
-    thock.connect(thockGain).connect(audio.destination);
-    thock.start(t); thock.stop(t + 0.06);
+    const src = ctx.createBufferSource(); src.buffer = buffer;
+    const band = ctx.createBiquadFilter(); band.type = "bandpass";
+    band.frequency.value = 1500 + 1000 * strength; band.Q.value = 0.7;
+    const gain = ctx.createGain(); gain.gain.value = 0.8;
+    src.connect(band).connect(gain).connect(ctx.destination);
+    src.start();
+  }
+  /** The magnet seats the piece: a short dry "-ch" on top of the slide, and a buzz on phones. */
+  function magnetSnap(strength) {
+    if (feel.vibrate && navigator.vibrate) navigator.vibrate(Math.round(5 + 10 * strength));
+    if (!feel.sound) return;
+    const ctx = audioContext();
+    if (!ctx) return;
+    const length = Math.ceil(ctx.sampleRate * 0.018);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const d = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 3;
+    const src = ctx.createBufferSource(); src.buffer = buffer;
+    const band = ctx.createBiquadFilter(); band.type = "bandpass";
+    band.frequency.value = 2600 + 1200 * strength; band.Q.value = 1.1;
+    const gain = ctx.createGain(); gain.gain.value = 0.12 + 0.2 * strength;
+    src.connect(band).connect(gain).connect(ctx.destination);
+    src.start();
   }
   function applyFeel() {
     view.magnet = MAGNETS.find((m) => m.id === feel.magnet).strength;
@@ -465,10 +495,10 @@
     for (const m of MAGNETS) {
       const b = el("button", "", m.name);
       b.dataset.magnet = m.id;
-      b.onclick = () => { feel.magnet = m.id; applyFeel(); if (m.strength) magnetClick(m.strength); };
+      b.onclick = () => { feel.magnet = m.id; applyFeel(); turnSound({ duration: 420, quarters: 1, strength: m.strength }); };
       $("magnets").appendChild(b);
     }
-    const toggles = [["sound", "🔊 Tiếng click"]];
+    const toggles = [["sound", "🔊 Tiếng xoay"]];
     // Only phones and tablets buzz (desktop Chrome has the API but no motor).
     if (navigator.vibrate && matchMedia("(pointer: coarse)").matches) toggles.push(["vibrate", "📳 Rung"]);
     for (const [key, label] of toggles) {
@@ -477,7 +507,8 @@
       b.onclick = () => { feel[key] = !feel[key]; applyFeel(); };
       $("feedback").appendChild(b);
     }
-    view.onSnap = magnetClick;
+    view.onTurn = turnSound;
+    view.onSnap = magnetSnap;
     applyFeel();
   }
 

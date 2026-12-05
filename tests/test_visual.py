@@ -170,3 +170,27 @@ def test_queued_moves_turn_faster_like_a_finger_trick_burst():
     burst = out["burst"]
     assert burst == sorted(burst, reverse=True) and burst[1] < burst[0]
     assert burst[-1] >= 0.35 * burst[0] - 1e-9                # but never a blur
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+def test_turn_sound_follows_the_speed_of_the_layer():
+    # The "xoạch" of a turn is plastic sliding on plastic: loud while the layer moves
+    # fast, silent when it rests. So the sound's envelope is the layer's angular speed.
+    out = _renderer("""
+        return {
+          plain: r.turnSpeedEnvelope(1, 0, 200),
+          strong: r.turnSpeedEnvelope(1, 1, 200),
+          half: r.turnSpeedEnvelope(2, 0.65, 400),
+        };
+    """)
+    plain, strong, half = out["plain"], out["strong"], out["half"]
+    for env in (plain, strong):
+        assert len(env) == 200 and abs(max(env) - 1) < 1e-12 and min(env) >= 0
+        assert env[0] < 0.1 and env[-1] < 0.1                        # silent at rest
+    assert 90 <= plain.index(1) <= 110                               # plain ease: loudest mid-turn
+    assert 120 <= strong.index(1) <= 150                             # magnets: loudest at the snap
+    loud = lambda env: sum(v > 0.5 for v in env)
+    assert loud(strong) < loud(plain) / 2                            # ...and short: "xoạch", not "whoosh"
+    # A half turn with magnets snaps twice: one loud burst in each half.
+    assert max(half[:200]) > 0.8 and max(half[200:]) > 0.8
+    assert min(half[170:230]) < 0.2                                  # resting on the middle magnet

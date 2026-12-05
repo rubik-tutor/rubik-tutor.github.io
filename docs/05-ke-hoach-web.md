@@ -165,8 +165,20 @@ tới ~94°, "Mạnh" ~97°, rồi đều dừng đúng 90°. R2 đi qua rãnh g
 `s = 0` trả về đúng đường cong cũ (test so từng điểm), nên trang bài giảng xuất ra từ Python
 không đổi.
 
-Tiếng click được *tổng hợp* (Web Audio), không cần tệp âm thanh: một xung nhiễu 30 ms qua
-bộ lọc dải (tiếng "tách" của nhựa) chồng một âm trầm tắt nhanh (tiếng "cộp" khi mảnh khớp).
+Tiếng xoay "xoạch" được *tổng hợp* (Web Audio), không cần tệp âm thanh. Một nước xoay thật
+là nhựa miết lên nhựa, nên:
+
+- **độ to = tốc độ góc của lớp** (`turnSpeedEnvelope`): nhỏ khi nam châm còn giữ, to nhất
+  lúc hút vào rãnh, im khi đã nằm yên. Đường bao được nén (mũ 0,6) để đoạn trượt "xoạ-" vẫn
+  nghe được, còn cú hút là đỉnh;
+- **kết cấu = nhiễu cắt thành "hạt" 1–4 ms** với cường độ ngẫu nhiên: tiếng lạo xạo của mép
+  các mảnh trượt qua nhau, không phải tiếng xì đều;
+- **màu = lọc dải quanh 1,5–2,5 kHz**: tiếng nhựa khô;
+- **lúc nam châm bắt**: thêm một tiếng "-ch" 18 ms ngắn, khô, và rung trên điện thoại.
+
+Nam châm càng mạnh thì cú hút càng nhanh, nên tiếng càng ngắn và gắt; R2 qua rãnh giữa nên
+kêu "xoạch xoạch". Test kiểm tra đường bao: đỉnh nằm ngay sau điểm bắt, vùng to ngắn hơn
+một nửa so với khi không có nam châm, và nửa vòng có hai đỉnh, nghỉ ở rãnh giữa.
 
 Finger trick: `turnDuration(speed, quarters, queued)` rút ngắn nước đang xoay khi còn
 `queued` nước chờ phía sau, `1/(1 + 0,45·queued)`, nhưng không dưới 35%, để vẫn nhìn rõ từng
