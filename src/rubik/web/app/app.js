@@ -422,11 +422,32 @@
   // -- feel: magnets, turning sound, vibration -----------------------------------------------
   const FEEL_KEY = "rubik-tutor.feel";
   let feel = null;
-  let audio = null;
+  let audio = null, out = null;
+  /**
+   * Tuning of the turn sound, in one place. Brighter = higher band and a high shelf;
+   * louder = gain (a limiter keeps bursts from clipping); tighter = a steeper envelope
+   * (the slide recedes, the snap dominates) and a short ring-out.
+   */
+  const SOUND = {
+    band: 2600, bandPerStrength: 1400, q: 0.9,   // band-pass centre (Hz) and width
+    shelf: 4500, shelfGain: 6,                   // high shelf (Hz, dB): the plastic "sparkle"
+    grainMs: [0.5, 2],                           // rattle grains: shorter = crisper
+    shape: 1.8,                                  // envelope power: higher = tighter
+    tailMs: 12, decayMs: 3,                      // ring-out after the move
+    gain: 1.6,
+    snapMs: 12, snapBand: 3500, snapGain: 0.35,  // the "-ch" when a magnet seats the piece
+  };
   function audioContext() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
-    audio = audio || new Ctx();
+    if (!audio) {
+      audio = new Ctx();
+      // A limiter in front of the speakers: loud, overlapping bursts never clip.
+      out = audio.createDynamicsCompressor();
+      out.threshold.value = -4; out.knee.value = 0; out.ratio.value = 20;
+      out.attack.value = 0.001; out.release.value = 0.05;
+      out.connect(audio.destination);
+    }
     if (audio.state === "suspended") audio.resume();
     return audio;
   }
@@ -435,15 +456,15 @@
    * sliding on plastic, so:
    *   - loudness follows the layer's speed (turnSpeedEnvelope): quiet while the magnet
    *     holds, loudest at the snap, silent once it rests;
-   *   - the texture is noise chopped into random "grains" a few ms long: the rattle of
-   *     piece edges passing each other ("x-"), not a smooth hiss;
-   *   - a band-pass around 1.5-2.5 kHz gives the dry plastic colour.
+   *   - the texture is noise chopped into random "grains" a millisecond or two long: the
+   *     rattle of piece edges passing each other ("x-"), not a smooth hiss;
+   *   - a band-pass around 3-4 kHz and a high shelf give the bright, dry plastic colour.
    */
   function turnSound({ duration, quarters, strength }) {
     if (!feel.sound) return;
     const ctx = audioContext();
     if (!ctx) return;
-    const rate = ctx.sampleRate, tail = 0.03;              // 30 ms ring-out after the move
+    const rate = ctx.sampleRate, tail = SOUND.tailMs / 1000;
     const length = Math.ceil(rate * (duration / 1000 + tail));
     const buffer = ctx.createBuffer(1, length, rate);
     const data = buffer.getChannelData(0);
@@ -452,19 +473,22 @@
     const moving = Math.ceil(rate * duration / 1000);
     let grain = 1, grainLeft = 0;
     for (let i = 0; i < length; i++) {
-      if (grainLeft-- <= 0) {                               // next grain: 1-4 ms, random level
-        grainLeft = Math.round(rate * (0.001 + 0.003 * Math.random()));
+      if (grainLeft-- <= 0) {                               // next grain: random length and level
+        const [g0, g1] = SOUND.grainMs;
+        grainLeft = Math.round(rate * (g0 + (g1 - g0) * Math.random()) / 1000);
         grain = 0.25 + 0.75 * Math.random() ** 2;
       }
       const e = i < moving ? env[Math.min(points - 1, Math.floor(i / moving * points))]
-                           : env[points - 1] * Math.exp(-(i - moving) / (rate * 0.008));
-      data[i] = (Math.random() * 2 - 1) * e ** 0.6 * grain;   // ** 0.6: the slide stays audible, the snap loudest
+                           : env[points - 1] * Math.exp(-(i - moving) / (rate * SOUND.decayMs / 1000));
+      data[i] = (Math.random() * 2 - 1) * e ** SOUND.shape * grain;
     }
     const src = ctx.createBufferSource(); src.buffer = buffer;
     const band = ctx.createBiquadFilter(); band.type = "bandpass";
-    band.frequency.value = 1500 + 1000 * strength; band.Q.value = 0.7;
-    const gain = ctx.createGain(); gain.gain.value = 0.8;
-    src.connect(band).connect(gain).connect(ctx.destination);
+    band.frequency.value = SOUND.band + SOUND.bandPerStrength * strength; band.Q.value = SOUND.q;
+    const shelf = ctx.createBiquadFilter(); shelf.type = "highshelf";
+    shelf.frequency.value = SOUND.shelf; shelf.gain.value = SOUND.shelfGain;
+    const gain = ctx.createGain(); gain.gain.value = SOUND.gain;
+    src.connect(band).connect(shelf).connect(gain).connect(out);
     src.start();
   }
   /** The magnet seats the piece: a short dry "-ch" on top of the slide, and a buzz on phones. */
@@ -473,15 +497,15 @@
     if (!feel.sound) return;
     const ctx = audioContext();
     if (!ctx) return;
-    const length = Math.ceil(ctx.sampleRate * 0.018);
+    const length = Math.ceil(ctx.sampleRate * SOUND.snapMs / 1000);
     const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
     const d = buffer.getChannelData(0);
     for (let i = 0; i < length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 3;
     const src = ctx.createBufferSource(); src.buffer = buffer;
     const band = ctx.createBiquadFilter(); band.type = "bandpass";
-    band.frequency.value = 2600 + 1200 * strength; band.Q.value = 1.1;
-    const gain = ctx.createGain(); gain.gain.value = 0.12 + 0.2 * strength;
-    src.connect(band).connect(gain).connect(ctx.destination);
+    band.frequency.value = SOUND.snapBand + 1500 * strength; band.Q.value = 1.1;
+    const gain = ctx.createGain(); gain.gain.value = SOUND.snapGain * (0.5 + strength);
+    src.connect(band).connect(gain).connect(out);
     src.start();
   }
   function applyFeel() {

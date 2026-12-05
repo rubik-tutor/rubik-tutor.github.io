@@ -169,12 +169,19 @@ Tiếng xoay "xoạch" được *tổng hợp* (Web Audio), không cần tệp �
 là nhựa miết lên nhựa, nên:
 
 - **độ to = tốc độ góc của lớp** (`turnSpeedEnvelope`): nhỏ khi nam châm còn giữ, to nhất
-  lúc hút vào rãnh, im khi đã nằm yên. Đường bao được nén (mũ 0,6) để đoạn trượt "xoạ-" vẫn
-  nghe được, còn cú hút là đỉnh;
-- **kết cấu = nhiễu cắt thành "hạt" 1–4 ms** với cường độ ngẫu nhiên: tiếng lạo xạo của mép
-  các mảnh trượt qua nhau, không phải tiếng xì đều;
-- **màu = lọc dải quanh 1,5–2,5 kHz**: tiếng nhựa khô;
-- **lúc nam châm bắt**: thêm một tiếng "-ch" 18 ms ngắn, khô, và rung trên điện thoại.
+  lúc hút vào rãnh, im khi đã nằm yên. Đường bao được lấy mũ 1,8 nên đoạn trượt "xoạ-" lùi
+  lại phía sau, cú hút "-ch" nổi lên: tiếng gọn;
+- **kết cấu = nhiễu cắt thành "hạt" 0,5–2 ms** với cường độ ngẫu nhiên: tiếng lạo xạo giòn
+  của mép các mảnh trượt qua nhau, không phải tiếng xì đều;
+- **màu = lọc dải quanh 2,6–4 kHz cộng high-shelf +6 dB từ 4,5 kHz**: tiếng nhựa sáng, khô;
+- **lúc nam châm bắt**: thêm một tiếng "-ch" 12 ms, và rung trên điện thoại;
+- **một bộ giới hạn** (DynamicsCompressor, ngưỡng −4 dB, tỉ số 20) trước loa: nhiều nước
+  chồng nhau khi finger trick cũng không bị vỡ tiếng.
+
+Mọi con số chỉnh tiếng nằm chung trong hằng `SOUND` (`app.js`). Để chỉnh có số liệu thay vì
+chỉ nghe bằng tai, có thể render tiếng *sau bộ lọc* bằng `OfflineAudioContext`. Lần chỉnh
+"sáng hơn, to hơn, gọn hơn" đo được (nam châm Vừa, một nước R): to hơn ~7 dB, tần số đặc
+trưng ~4,8 → ~6,8 kHz, phần to 120 → 30 ms, cả tiếng 355 → 155 ms.
 
 Nam châm càng mạnh thì cú hút càng nhanh, nên tiếng càng ngắn và gắt; R2 qua rãnh giữa nên
 kêu "xoạch xoạch". Test kiểm tra đường bao: đỉnh nằm ngay sau điểm bắt, vùng to ngắn hơn
