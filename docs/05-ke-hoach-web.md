@@ -174,6 +174,24 @@ trước-sau của các mặt phẳng cắt nhau không ổn định, nên **nh�
 `face = 2·depth` (59px, tràn viền 60px), `face ≤ 60`, góc hộp bo 2px; dáng của skin
 (khung đen, độ bo) nằm *bên trong* mặt, ở sticker. Test kiểm tra đủ mọi skin × viền.
 
+**Khe giữa các mảnh tối, trừ mặt cắt đang mở.** Ở kiểu tràn viền, người dùng thấy những
+chấm xám ở chỗ bốn ô gặp nhau (chọn ruột trắng/trắng ngà). Đo ảnh chụp thì đúng là có một
+điểm ảnh sáng ở mỗi giao điểm. Nguyên nhân có hai:
+
+1. Ô bo góc 2px, nên bốn góc bo để hở một lỗ nhỏ.
+2. Khử răng cưa (anti-aliasing): mỗi ô chỉ phủ *một phần* điểm ảnh nằm trên đường nối, phần
+   còn lại lấy màu của thứ nằm phía sau, tức thành khe giữa các mảnh, vốn mang màu ruột.
+
+Đo từng loại mặt thì ~90% chỗ lộ đến từ các thành khe vuông góc với bề mặt. Cách sửa:
+
+- ô tràn viền vuông hẳn;
+- mọi mặt trong (`.face.inner`) tối như khe nằm trong bóng;
+- `isCutFace(pos, normal, axis, layers)` chọn ra đúng các mặt trên mặt phẳng mà nước xoay đang
+  mở (R: giữa lớp x=1 và x=0, tức 9 + 8 mặt vì lõi không được vẽ). Chỉ các mặt đó mang màu ruột
+  (`.cut`), và chỉ trong lúc xoay.
+
+Số chấm sáng đo được giảm từ 122 xuống 0, với mọi màu ruột.
+
 **Ánh sáng theo góc của mặt, không vẽ sẵn lên sticker.** Bản đầu vẽ độ bóng UV bằng một
 gradient chéo *dán trên mỗi sticker*, cộng viền sáng 2px. Có hai lỗi: đường mảnh tương phản
 cao bị răng cưa nên lấp lánh khi mặt nghiêng; và vệt bóng xoay theo sticker, nên sau vài nước

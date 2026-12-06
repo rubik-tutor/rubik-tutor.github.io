@@ -78,6 +78,10 @@ h2 { font-size: 16px; margin: 18px 0 6px; }
 /* Edge-to-edge ("tràn viền"): tiles touch; a faint shaded line is all that separates them.
    One class more than the rules above, so it wins in any skin/finish. */
 .scene.border-none .face .sticker { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .16); }
+/* ...and the walls of the gaps between pieces are dark, as gaps in shadow are: through
+   the anti-aliased seam a light inner plastic showed as grey dots where tiles meet.
+   The renderer marks the walls a turn opens (.cut); those show the inner colour. */
+.scene.border-none .face.inner:not(.cut) { background-color: #0c0d10; }
 
 .skin-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .skin-picker button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 6px 8px; font-size: 14px; }

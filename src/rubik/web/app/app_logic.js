@@ -285,7 +285,9 @@ function skinStyle(id, finish, border = "on", inner = "skin") {
   const flush = border === "none";
   const face = flush ? EDGE_TO_EDGE : PIECE;
   const inset = flush ? 0 : (PIECE - skin.sticker) / 2;
-  const radius = flush ? 2 : skin.radius;
+  // Square tiles: rounded corners would leave a pinhole where four tiles meet, and the
+  // inner plastic (say ivory) would show through it as a light dot.
+  const radius = flush ? 0 : skin.radius;
   const body = (INNERS.find((i) => i.id === inner) || INNERS[0]).color || skin.body;
   return {
     id: skin.id, kind: skin.kind, finish, border: flush ? "none" : "on", colors,

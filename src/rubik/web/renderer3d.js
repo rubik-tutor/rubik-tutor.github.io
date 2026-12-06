@@ -77,6 +77,24 @@ function faceLight(n) {
   return { light: Math.min(1, AMBIENT + (1 - AMBIENT) * d), gloss: Math.min(1, 0.6 * h ** 6 + 0.4 * h ** 60) };
 }
 
+/*
+ * The gaps between pieces. Each piece is a closed box, so its inner faces are the walls
+ * of the gaps. At rest a wall is seen only through the anti-aliased seam between two
+ * tiles: each tile covers part of the seam pixel, and the wall behind fills the rest.
+ * A light inner plastic (ivory, white) then shows as grey dots where tiles meet. On a
+ * real cube those gaps are in shadow, so walls are dark (CSS: .face.inner), and only
+ * the walls on the plane a turn opens take the inner colour, while it turns (.cut).
+ */
+/** Does a face at cubie position `pos`, world normal `normal`, sit on the cut opened by
+ *  turning `layers` (coordinates along `axis`)? Integer vectors. */
+function isCutFace(pos, normal, axis, layers) {
+  const d = normal[0] * axis[0] + normal[1] * axis[1] + normal[2] * axis[2];
+  if (Math.abs(d) !== 1) return false;                // not facing along the axis
+  const k = pos[0] * axis[0] + pos[1] * axis[1] + pos[2] * axis[2], next = k + d;
+  if (Math.abs(next) > 1) return false;               // outward: the cube's surface
+  return layers.includes(k) !== layers.includes(next);
+}
+
 /** Ease-in-out curve for animations (0..1 -> 0..1). */
 const ease = (p) => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
 
@@ -178,6 +196,7 @@ class CubeRenderer {
         // --depth (set by the app's skin) keeps each piece a closed box: depth = face / 2.
         face.style.transform = `${css} translateZ(var(--depth, ${RENDER_SIZE / 2 - 1}px))`;
         const sticker = cubie.stickers.find((s) => s.normal.join(",") === normal);
+        if (!sticker) face.classList.add("inner");    // a wall of the gaps (see isCutFace)
         if (sticker) {
           const st = document.createElement("div");
           st.className = "sticker";
@@ -231,6 +250,15 @@ class CubeRenderer {
       const turns = quarters === 3 ? -1 : quarters;       // R' = -1 quarter
       const n = Math.abs(turns), sign = Math.sign(turns);
       const layer = new Set(this.model.layer(base));
+      const { layers } = this.data.moves[base];
+      const cut = [];                                     // walls this turn opens
+      for (const [cubie, el] of this.elements) {
+        for (const f of el.faces) {
+          if (!f.face.classList.contains("inner")) continue;
+          const n = matVec(cubie.orient, f.normal).map(Math.round);
+          if (isCutFace(cubie.pos, n, axis, layers)) { f.face.classList.add("cut"); cut.push(f.face); }
+        }
+      }
       const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const duration = reduce ? 0 : turnDuration(this.speed, n, queued);
       const snaps = snapTimes(n, this.magnet);
@@ -245,6 +273,7 @@ class CubeRenderer {
         if (p < 1) return requestAnimationFrame(frame);
         this.model.apply(token);
         this.draw();
+        for (const face of cut) face.classList.remove("cut");
         resolve();
       };
       requestAnimationFrame(frame);
@@ -274,5 +303,5 @@ class CubeRenderer {
 
 if (typeof module !== "undefined") {
   module.exports = { rotationMatrix, cssMatrix, ease, magnetEase, turnProgress, snapTimes,
-                     turnSpeedEnvelope, turnDuration, LIGHT, GLOSS_DIR, viewNormal, faceLight };
+                     turnSpeedEnvelope, turnDuration, LIGHT, GLOSS_DIR, viewNormal, faceLight, isCutFace };
 }

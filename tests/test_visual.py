@@ -242,3 +242,28 @@ def test_at_rest_the_top_face_shines_and_the_sides_do_not():
     assert out["U"]["gloss"] > 0.3
     assert out["F"]["gloss"] < 0.05 and out["R"]["gloss"] < 0.05
     assert min(v["light"] for v in out.values()) >= 0.78    # front and right stay bright
+
+
+# -- the gaps between pieces: dark at rest, inner plastic only where a layer opens ------------
+@pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+def test_only_faces_on_the_turning_cut_show_the_inner_plastic():
+    # The inner faces are the walls of the gaps between pieces. At rest a wall is seen
+    # only through the anti-aliased seam between two tiles, where a light inner colour
+    # reads as grey dots. So walls stay dark, and only the two faces on the plane that
+    # opens during a turn (R: between x = 1 and x = 0) take the inner colour.
+    out = _renderer("""
+        const X = [1, 0, 0], Y = [0, 1, 0];
+        return {
+          rLayerWall:   r.isCutFace([1, 0, 1], [-1, 0, 0], X, [1]),    // R piece, facing M
+          mSliceWall:   r.isCutFace([0, 1, 0], [1, 0, 0], X, [1]),     // M piece, facing R
+          deeperWall:   r.isCutFace([0, 0, 1], [-1, 0, 0], X, [1]),    // M facing L: stays shut
+          sideWall:     r.isCutFace([1, 0, 1], [0, 1, 0], X, [1]),     // inside the R layer
+          outward:      r.isCutFace([1, 0, 0], [1, 0, 0], X, [1]),     // the R face itself
+          sliceBothCut: [r.isCutFace([0, 0, 1], [0, 1, 0], Y, [0]), r.isCutFace([0, 0, 1], [0, -1, 0], Y, [0])],
+          wideMove:     [r.isCutFace([0, 1, 1], [-1, 0, 0], X, [1, 0]), r.isCutFace([1, 1, 1], [-1, 0, 0], X, [1, 0])],
+        };
+    """)
+    assert out["rLayerWall"] and out["mSliceWall"]
+    assert not (out["deeperWall"] or out["sideWall"] or out["outward"])
+    assert out["sliceBothCut"] == [True, True]           # E opens on both sides
+    assert out["wideMove"] == [True, False]              # Rw: the cut is between M and L

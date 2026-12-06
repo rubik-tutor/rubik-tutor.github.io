@@ -194,6 +194,9 @@ def test_edge_to_edge_border_removes_the_black_frame_for_any_skin():
         assert st["border"] == "none"
         assert st["vars"]["--inset"] == "0px"
         assert float(st["vars"]["--face"].removesuffix("px")) == 60
+        # Square tiles: a rounded corner leaves a pinhole where four tiles meet, and the
+        # inner plastic (say ivory) shows through it as a light dot.
+        assert st["vars"]["--sticker-radius"] == "0px"
     assert out["saved"] == {"skin": "brand-gan", "finish": "uv", "border": "none", "inner": "skin"}
     assert out["odd"] == "on"
 
@@ -314,3 +317,8 @@ def test_no_thin_bright_rims_that_shimmer_when_a_face_tilts():
     css = resources.files("rubik.web.app").joinpath("app.css").read_text()
     assert not re.search(r"inset[^;{}]*rgba\(255, 255, 255", css)
     assert "var(--gloss" in css and "var(--light" in css
+
+
+def test_edge_to_edge_gap_walls_are_dark_except_on_the_turning_cut():
+    css = resources.files("rubik.web.app").joinpath("app.css").read_text()
+    assert ".scene.border-none .face.inner:not(.cut)" in css
