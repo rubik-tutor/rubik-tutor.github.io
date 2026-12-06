@@ -321,4 +321,7 @@ def test_no_thin_bright_rims_that_shimmer_when_a_face_tilts():
 
 def test_edge_to_edge_gap_walls_are_dark_except_on_the_turning_cut():
     css = resources.files("rubik.web.app").joinpath("app.css").read_text()
-    assert ".scene.border-none .face.inner:not(.cut)" in css
+    rule = css.split(".scene.border-none .face.inner:not(.cut)")[1].split("}")[0]
+    # Shadowed inner plastic, not a fixed black: where a wall peeks through (a face seen
+    # edge-on), black reads as a hole. 60 % shade is enough to hide white seams.
+    assert "background-color" not in rule and "rgba(0, 0, 0, .6)" in rule

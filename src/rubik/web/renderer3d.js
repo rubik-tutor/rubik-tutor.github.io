@@ -185,7 +185,8 @@ class CubeRenderer {
     this.world.innerHTML = "";
     this.elements.clear();
     for (const cubie of this.model.cubies) {
-      if (cubie.home.every((v) => v === 0)) continue; // the hidden core
+      // The core is drawn too: all inner faces. Hidden at rest, but slice and wide moves
+      // (M, E, S, r, Rw) turn it, and without it the opening cut had a one-tile hole.
       const el = document.createElement("div");
       el.className = "cubie";
       el.faces = [];

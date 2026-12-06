@@ -185,7 +185,12 @@ chấm xám ở chỗ bốn ô gặp nhau (chọn ruột trắng/trắng ngà). 
 Đo từng loại mặt thì ~90% chỗ lộ đến từ các thành khe vuông góc với bề mặt. Cách sửa:
 
 - ô tràn viền vuông hẳn;
-- mọi mặt trong (`.face.inner`) tối như khe nằm trong bóng;
+- mọi mặt trong (`.face.inner`) là màu ruột *phủ bóng 60%*, như khe nằm trong bóng.
+  Bản đầu tô hẳn màu đen, nhưng ở nơi một mặt bị nhìn gần như song song với tia nhìn, thành
+  khe cũng lộ qua và màu đen trông như một lỗ thủng. Màu ruột phủ bóng thì trông như nhựa
+  trong khe. Mức 55% đã đủ xoá chấm sáng với mọi màu ruột;
+- lõi (mảnh ở tâm) cũng được vẽ. Nước xoay giữa và xoay rộng (M, E, S, r, Rw) xoay cả lõi,
+  nên khi lõi không được vẽ, mặt cắt có một lỗ đúng bằng một ô;
 - `isCutFace(pos, normal, axis, layers)` chọn ra đúng các mặt trên mặt phẳng mà nước xoay đang
   mở (R: giữa lớp x=1 và x=0, tức 9 + 8 mặt vì lõi không được vẽ). Chỉ các mặt đó mang màu ruột
   (`.cut`), và chỉ trong lúc xoay.
