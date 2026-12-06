@@ -21,6 +21,8 @@
   <div class="chip" id="stageChip" aria-live="polite">Đang tải…</div>
 </header>
 
+<nav class="puzzles" id="puzzles" role="tablist" aria-label="Loại khối"></nav>
+
 <main class="layout">
   <!-- The mat: the cube and everything that turns it -->
   <section class="mat" aria-label="Khối Rubik">
@@ -34,8 +36,8 @@
       <label class="speed">Tốc độ <input id="speed" type="range" min="1" max="10" value="6"></label>
     </div>
     <div class="pad" id="pad"></div>
-    <details class="more">
-      <summary>Lớp giữa, xoay rộng và xoay cả khối</summary>
+    <details class="more" id="more">
+      <summary id="pad2Label">Lớp giữa, xoay rộng và xoay cả khối</summary>
       <div class="pad" id="pad2"></div>
     </details>
     <details class="more">
@@ -53,11 +55,12 @@
       <div class="finishes" id="inners" role="group" aria-label="Màu bên trong">Bên trong</div>
       <p class="skin-note" id="skinNote"></p>
     </details>
-    <p class="keys">Bàn phím: U R F D L B M E S X Y Z · giữ Shift để xoay ngược · Ctrl+Z hoàn tác</p>
+    <p class="keys" id="keysHint">Bàn phím: U R F D L B M E S X Y Z · giữ Shift để xoay ngược · Ctrl+Z hoàn tác</p>
   </section>
 
   <!-- The lesson: tabs -->
   <section class="panel">
+    <div id="panel3">
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="solve" aria-selected="true">Giải</button>
       <button role="tab" data-tab="hint">Gợi ý</button>
@@ -113,11 +116,34 @@
       <div class="segmented" id="algSets"></div>
       <div class="cards" id="algCards"></div>
     </div>
+    </div>
+
+    <!-- Every other puzzle: what it is, how to scramble it, how people solve it -->
+    <div id="panelTwisty" class="lesson" hidden>
+      <h2 id="twistyName"></h2>
+      <p class="lead" id="twistyIntro"></p>
+      <div class="form-row">
+        <button id="twistyScrambleBtn" class="primary">Xáo trộn</button>
+        <button id="rewind" title="Đi ngược lại mọi nước từ lúc khối còn nguyên">⏪ Tua ngược về khối đã giải</button>
+      </div>
+      <div id="twistyOut" class="out"></div>
+      <h3>Bạn nên biết</h3>
+      <ul id="twistyFacts"></ul>
+      <h3>Cách giải</h3>
+      <p id="twistyMethod"></p>
+      <h3>Ký hiệu</h3>
+      <ul id="twistyNotation"></ul>
+      <p class="muted">Gia sư (bộ giải, gợi ý, thư viện công thức) hiện có cho 3x3x3. Với khối này, “Tua ngược” chỉ
+        đi lại các nước đã xoay theo thứ tự ngược — một phép nghịch đảo, không phải bộ giải.</p>
+    </div>
   </section>
 </main>
 
 <script src="static/cube_model.js"></script>
 <script src="static/renderer3d.js"></script>
+<script src="static/twisty.js"></script>
+<script src="static/puzzles.js"></script>
+<script src="static/twisty_renderer.js"></script>
 <script src="static/app_logic.js"></script>
 <script src="static/app.js"></script>
 </body>

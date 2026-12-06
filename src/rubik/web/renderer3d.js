@@ -175,6 +175,7 @@ class CubeRenderer {
     this.onSnap = null;       // called when a magnet grabs the layer (vibration, clack)
     this.onTurn = null;       // called as a move starts: {duration, quarters, strength} (sound)
     this.colors = data.colors; // face letter -> CSS colour (a skin may replace it)
+    this.active = true;       // several renderers may share one scene: only the active one draws
     this._enableOrbit();
     new ResizeObserver(() => this.draw()).observe(scene);
   }
@@ -224,6 +225,7 @@ class CubeRenderer {
 
   /** Re-draw every cubie; cubies in `animated` get the extra rotation `anim`. */
   draw(animated, anim) {
+    if (!this.active) return;
     const w = this.scene.clientWidth || 320, h = this.scene.clientHeight || 320;
     const scale = Math.min(1, Math.min(w, h) / 330);
     this.world.style.transform = `scale(${scale}) rotateX(${this.camera.rx}deg) rotateY(${this.camera.ry}deg)`;
@@ -281,10 +283,19 @@ class CubeRenderer {
     });
   }
 
+  /** Make this renderer the one that draws in the scene (or step aside); keeps the camera. */
+  setActive(on, camera) {
+    this.active = on;
+    this.world.hidden = !on;
+    if (camera) this.camera = { ...camera };
+    if (on) this.draw();
+  }
+
   /** Drag (mouse or finger) to orbit the camera. */
   _enableOrbit() {
     let drag = null;
     this.scene.addEventListener("pointerdown", (e) => {
+      if (!this.active) return;
       drag = { x: e.clientX, y: e.clientY, ...this.camera };
       this.scene.setPointerCapture(e.pointerId);
     });

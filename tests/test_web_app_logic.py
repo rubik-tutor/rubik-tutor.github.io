@@ -325,3 +325,13 @@ def test_edge_to_edge_gap_walls_are_dark_except_on_the_turning_cut():
     # Shadowed inner plastic, not a fixed black: where a wall peeks through (a face seen
     # edge-on), black reads as a hole. 60 % shade is enough to hide white seams.
     assert "background-color" not in rule and "rgba(0, 0, 0, .6)" in rule
+
+
+def test_history_undoes_with_the_puzzle_s_own_inverse():
+    # A Megaminx R2 is undone by R2' (two fifths back), not by R2 again as on a cube.
+    out = js("""
+        const h = new L.MoveHistory(t => t === 'R2' ? "R2'" : L.invertToken(t));
+        h.push('R2');
+        return h.undo();
+    """)
+    assert out == "R2'"

@@ -16,9 +16,9 @@ function invertToken(token) {
   return token + "'";
 }
 
-/** Undo/redo history of moves, like a text editor's. */
+/** Undo/redo history of moves, like a text editor's. `invert` undoes one move (puzzles differ). */
 class MoveHistory {
-  constructor() { this.done = []; this.undone = []; }
+  constructor(invert = invertToken) { this.invert = invert; this.done = []; this.undone = []; }
   /** A new move clears the redo stack (as in every editor). */
   push(token) { this.done.push(token); this.undone = []; }
   /** Returns the move to *apply* in order to undo, or null. */
@@ -26,7 +26,7 @@ class MoveHistory {
     if (!this.done.length) return null;
     const t = this.done.pop();
     this.undone.push(t);
-    return invertToken(t);
+    return this.invert(t);
   }
   /** Returns the move to apply in order to redo, or null. */
   redo() {

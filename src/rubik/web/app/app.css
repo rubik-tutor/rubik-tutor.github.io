@@ -37,6 +37,13 @@ h2 { font-size: 16px; margin: 18px 0 6px; }
 .chip.good { color: var(--good); border-color: var(--good); }
 .chip.bad { color: var(--bad); border-color: var(--bad); }
 
+/* -- puzzle picker: one tab per puzzle ---------------------------------------- */
+.puzzles { display: flex; gap: 6px; overflow-x: auto; padding: 0 max(4vw, 16px) 12px; max-width: 1240px;
+           margin: 0 auto; scrollbar-width: thin; }
+.puzzles button { flex: none; border-radius: 999px; padding: 6px 14px; min-height: 40px; font-weight: 600;
+                  color: var(--muted); }
+.puzzles button[aria-selected=true] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
 /* -- layout ------------------------------------------------------------------ */
 .layout { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 18px;
           padding: 0 max(4vw, 16px) 32px; max-width: 1240px; margin: 0 auto; align-items: start; }
@@ -168,6 +175,16 @@ input[type=text] { flex: 1 1 220px; font-family: ui-monospace, "SF Mono", Menlo,
 .hint-block h3 { font-size: 15px; margin: 0 0 6px; }
 .choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .choices button { font-family: ui-monospace, "SF Mono", Menlo, monospace; min-width: 56px; }
+
+/* -- lesson of a puzzle without a solver ---------------------------------------------- */
+.lesson h2 { font-size: 20px; margin: 0 0 6px; }
+.lesson h3 { font-size: 15px; margin: 16px 0 4px; }
+.lesson ul { margin: 0; padding-left: 20px; }
+.lesson li { margin: 4px 0; }
+.lesson p { margin: 4px 0; }
+.lesson .muted { margin-top: 18px; }
+.scramble-text { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 14px; margin-top: 4px;
+                 overflow-wrap: anywhere; }
 
 /* -- colour editor ---------------------------------------------------------------- */
 .palette { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }

@@ -118,7 +118,7 @@ def _raw_files() -> dict[str, bytes]:
     }
     for name in ("app.js", "app_logic.js", "app.css"):
         files[f"static/{name}"] = app.joinpath(name).read_bytes()
-    for name in ("cube_model.js", "renderer3d.js"):
+    for name in ("cube_model.js", "renderer3d.js", "twisty.js", "puzzles.js", "twisty_renderer.js"):
         files[f"static/{name}"] = web.joinpath(name).read_bytes()
     for entry in sorted(web.joinpath("engine").iterdir(), key=lambda e: e.name):
         if entry.name.endswith(".js"):

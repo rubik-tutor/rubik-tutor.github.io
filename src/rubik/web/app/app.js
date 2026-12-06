@@ -19,8 +19,14 @@
 
   let DATA = null;          // geometry, moves, colors, solved (from the engine's "model")
   let COLORS = null;        // face letter -> colour of the current skin (3D cube and pictures)
-  let view = null;          // CubeRenderer
-  const history = new MoveHistory();
+  let view = null;          // the active renderer: cube3 (the 3x3) or twisty (every other puzzle)
+  let cube3 = null;         // CubeRenderer of the 3x3, fed by the engine's model
+  let twisty = null;        // TwistyRenderer (twisty_renderer.js) for the other puzzles
+  let puzzle = null;        // the selected entry of Puzzles.LIST
+  const models = new Map(); // puzzle id -> its Twisty.Puzzle, kept so switching back keeps the state
+  const trails = new Map(); // puzzle id -> every move since it was solved (for "rewind")
+  const histories = new Map();
+  let history = new MoveHistory();
   let queue = Promise.resolve();
   let queued = 0;           // moves waiting in the queue (a finger-trick burst)
   let playback = null;      // {start, flat, cursor, stale, playing}
@@ -66,23 +72,27 @@
     button.disabled = true; button.textContent = label;
     try { await fn(); } finally { button.disabled = false; button.textContent = old; }
   }
-  const crossFace = () => faceOfColor(view.facelets(), $("crossColor").value) || "D";
+  const crossFace = () => faceOfColor(cube3.facelets(), $("crossColor").value) || "D";
 
   // -- moving the cube -------------------------------------------------------------
-  /** Queue an animated move. `source` is "user", "undo" or "playback". */
+  const is3 = () => !!puzzle.cube3;
+  const model = () => models.get(puzzle.id);
+
+  /** Queue an animated move. `source` is "user", "undo", "playback" or "rewind". */
   function perform(token, source = "user") {
     queued++;
     queue = queue.then(async () => {
       queued--;
-      await view.animate(token, queued);
+      if (await view.animate(token, queued) === false) return refused(token);
       if (source === "user") history.push(token);
+      if (!is3()) recordTrail(token, source);
       if (source !== "playback" && playback) playback.stale = true;
       cubeChanged();
     });
     return queue;
   }
   function setState(facelets) {
-    queue = queue.then(() => { view.setState(facelets); history.clear(); cubeChanged(); });
+    queue = queue.then(() => { cube3.setState(facelets); history.clear(); cubeChanged(); });
     return queue;
   }
 
@@ -92,6 +102,7 @@
     hist.replaceChildren(...(history.moves.length ? history.moves.map((m) => el("span", "move", m))
                                                    : [el("span", "empty", "Chưa có nước nào — hãy xoay thử!")]));
     hist.scrollLeft = hist.scrollWidth;
+    if (!is3()) return twistyChanged();
     renderPlayback();
     clearTimeout(stateTimer);
     const p = playback;
@@ -115,6 +126,7 @@
     chip.textContent = !s.valid ? "Khối không hợp lệ" : s.solved ? "Đã giải xong" : `Giai đoạn: ${s.stage}`;
   }
   async function refreshStage() {
+    if (!is3()) return;                     // a timer set on the 3x3, fired after a switch
     const seq = ++stageSeq;
     const p = playback;
     if (p && !p.stale && p.labels) {
@@ -123,7 +135,7 @@
     }
     if (queued > 0) return;                 // more moves coming: diagnose after the last
     try {
-      const s = await call("state", { facelets: view.facelets(), cross: crossFace() });
+      const s = await call("state", { facelets: cube3.facelets(), cross: crossFace() });
       if (seq === stageSeq) showStage(s);
     } catch (e) {
       if (seq === stageSeq) { $("stageChip").className = "chip bad"; $("stageChip").textContent = "Lỗi bộ giải"; }
@@ -144,25 +156,38 @@
 
   // -- move pad & keyboard ------------------------------------------------------------
   function buildPads() {
-    const pad = $("pad");
-    for (const suffix of ["", "'", "2"]) for (const f of FACES) addMoveButton(pad, f + suffix);
-    const pad2 = $("pad2");
-    for (const base of ["M", "E", "S", "x", "y", "z", "r", "u", "f", "l", "d", "b"]) {
-      for (const suffix of ["", "'"]) addMoveButton(pad2, base + suffix);
+    const pad = $("pad"), pad2 = $("pad2");
+    pad.replaceChildren(); pad2.replaceChildren();
+    if (is3()) {
+      for (const suffix of ["", "'", "2"]) for (const f of FACES) addMoveButton(pad, f + suffix);
+      for (const base of ["M", "E", "S", "x", "y", "z", "r", "u", "f", "l", "d", "b"]) {
+        for (const suffix of ["", "'"]) addMoveButton(pad2, base + suffix);
+      }
+    } else {
+      puzzle.pad.forEach((t) => addMoveButton(pad, t));
+      puzzle.more.forEach((t) => addMoveButton(pad2, t));
     }
+    const columns = `repeat(${puzzle.columns || 6}, minmax(0, 1fr))`;
+    pad.style.gridTemplateColumns = pad2.style.gridTemplateColumns = columns;
+    $("more").hidden = !pad2.children.length;
+    $("pad2Label").textContent = is3() ? "Lớp giữa, xoay rộng và xoay cả khối" : "Thêm nước xoay";
+    const keys = is3() ? "U R F D L B M E S X Y Z" : [...puzzle.keys].join(" ") + (model().moves["/"] ? " /" : "");
+    $("keysHint").textContent = `Bàn phím: ${keys} · giữ Shift để xoay ngược · Ctrl+Z hoàn tác`;
   }
   function addMoveButton(pad, token) {
-    const b = el("button", token.endsWith("'") ? "prime" : "", token);
+    const b = el("button", /'|--|-\d/.test(token) ? "prime" : "", token);
     b.setAttribute("aria-label", "Xoay " + token);
     b.onclick = () => perform(token);
     pad.appendChild(b);
   }
   document.addEventListener("keydown", (e) => {
-    if (e.target.closest("input, select, textarea")) return;
+    if (!puzzle || e.target.closest("input, select, textarea")) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const letter = (e.code || "").replace("Key", "");
     const map = { U: "U", R: "R", F: "F", D: "D", L: "L", B: "B", M: "M", E: "E", S: "S", X: "x", Y: "y", Z: "z" };
+    if (!is3() && e.code === "Slash" && model().moves["/"]) { e.preventDefault(); perform("/"); return; }
+    if (!is3() && !puzzle.keys.includes(letter)) return;
     if (map[letter]) { e.preventDefault(); perform(map[letter] + (e.shiftKey ? "'" : "")); }
   });
   function undo() { const t = history.undo(); if (t) perform(t, "undo"); }
@@ -175,7 +200,7 @@
     await busy($("solve"), "Đang giải…", async () => {
       await queue;
       try {
-        const data = await call("solve", { facelets: view.facelets(), method, ll, cross: crossFace() });
+        const data = await call("solve", { facelets: cube3.facelets(), method, ll, cross: crossFace() });
         showSolution(data);
       } catch (e) { notice(out, e.message, "bad"); }
     });
@@ -219,7 +244,7 @@
       steps.appendChild(card);
     });
     out.replaceChildren(summary, bars, player, steps);
-    if (view.facelets() !== data.start) view.setState(data.start);
+    if (cube3.facelets() !== data.start) cube3.setState(data.start);
     cubeChanged();
   }
   function moveChipsWithOffset(moves, offset) {
@@ -258,9 +283,9 @@
     if (!p) return;
     p.playing = false;
     queue = queue.then(() => {
-      view.setState(p.start);
-      for (let i = 0; i < target; i++) view.model.apply(p.flat[i].move);
-      view.draw();
+      cube3.setState(p.start);
+      for (let i = 0; i < target; i++) cube3.model.apply(p.flat[i].move);
+      cube3.draw();
       p.cursor = target; p.stale = false;
       history.clear();
       cubeChanged();
@@ -280,7 +305,7 @@
     await busy($("hint"), "Đang suy nghĩ…", async () => {
       await queue;
       try {
-        const h = await call("hint", { facelets: view.facelets(), cross: crossFace() });
+        const h = await call("hint", { facelets: cube3.facelets(), cross: crossFace() });
         if (h.stage === "Solved") return notice(out, "Khối đã được giải xong. Bấm “Xáo trộn” để chơi tiếp!", "good");
         const blocks = [el("div", "notice", `Giai đoạn hiện tại: ${h.stage}`)];
         if (h.next_step) {
@@ -417,7 +442,12 @@
     for (const [name, value] of Object.entries(style.vars)) scene.style.setProperty(name, value);
     scene.className = `scene skin-${style.kind} finish-${style.finish} border-${style.border}`;
     COLORS = style.colors;
-    if (view) view.setColors(COLORS);
+    if (cube3) cube3.setColors(COLORS);
+    if (twisty) {
+      twisty.setColors({ ...COLORS, ...Puzzles.EXTRA_COLORS });
+      twisty.setLook({ inset: parseFloat(style.vars["--inset"]), radius: parseFloat(style.vars["--sticker-radius"]),
+                       gap: style.border === "none" ? 0 : 1 });
+    }
     // Pictures already on the page (case views, palette, colour net) follow the skin too.
     document.querySelectorAll("svg rect[data-f]").forEach((r) => r.setAttribute("fill", COLORS[r.dataset.f]));
     document.querySelectorAll("#palette .swatch").forEach((b) => { b.style.background = COLORS[b.dataset.f]; });
@@ -628,7 +658,7 @@
     src.start();
   }
   function applyFeel() {
-    view.magnet = MAGNETS.find((m) => m.id === feel.magnet).strength;
+    cube3.magnet = twisty.magnet = MAGNETS.find((m) => m.id === feel.magnet).strength;
     $("magnets").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.magnet === feel.magnet));
     $("feedback").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", feel[b.dataset.key]));
     try { localStorage.setItem(FEEL_KEY, JSON.stringify(feel)); } catch (e) { /* not saved */ }
@@ -656,9 +686,120 @@
       };
       $("feedback").appendChild(b);
     }
-    view.onTurn = turnSound;
-    view.onSnap = magnetSnap;
+    cube3.onTurn = twisty.onTurn = turnSound;
+    cube3.onSnap = twisty.onSnap = magnetSnap;
     applyFeel();
+  }
+
+  // -- the other puzzles (twisty.js) ------------------------------------------------------------
+  /*
+   * Every puzzle but the 3x3 runs on the generic model: a convex solid cut by planes
+   * (twisty.js, puzzles.js). No solver yet, so the panel teaches what the puzzle is and
+   * offers "rewind": the moves made since it was solved, inverted in reverse order
+   * ((ABC)⁻¹ = C⁻¹B⁻¹A⁻¹). Adjacent inverse moves cancel as they are recorded.
+   */
+  function recordTrail(token, source) {
+    const trail = trails.get(puzzle.id);
+    if (source === "rewind") { trail.pop(); return; }
+    if (trail.length && model().invert(trail[trail.length - 1]) === token) trail.pop();
+    else trail.push(token);
+  }
+  function refused(token) {
+    if (is3()) return;
+    notice($("twistyOut"), `Chưa xoay “${token}” được: có viên nằm vắt ngang đường cắt. Xoay lớp trên/dưới cho thẳng hàng trước.`, "bad");
+  }
+  function twistyChanged() {
+    const solved = model().isSolved(), left = trails.get(puzzle.id).length;
+    const chip = $("stageChip");
+    chip.className = "chip" + (solved ? " good" : "");
+    chip.textContent = solved ? `${puzzle.label}: đã giải xong` : `${puzzle.label}: chưa giải`;
+    $("rewind").disabled = !left;
+    $("rewind").textContent = left ? `⏪ Tua ngược về khối đã giải (${left} nước)` : "⏪ Tua ngược về khối đã giải";
+  }
+  function twistyScramble() {
+    queue = queue.then(() => {
+      const m = model();
+      m.reset();
+      const moves = puzzle.scramble(m, Math.random);
+      moves.forEach((t) => m.apply(t));
+      trails.set(puzzle.id, [...moves]);
+      history.clear();
+      twisty.refresh();
+      const out = $("twistyOut");
+      out.replaceChildren(el("div", "notice", "Xáo trộn (" + moves.length + " nước):"));
+      out.firstChild.appendChild(el("div", "scramble-text", puzzle.text ? puzzle.text(moves) : moves.join(" ")));
+      cubeChanged();
+    });
+  }
+  function twistyReset() {
+    queue = queue.then(() => {
+      model().reset();
+      trails.set(puzzle.id, []);
+      history.clear();
+      twisty.refresh();
+      $("twistyOut").replaceChildren();
+      cubeChanged();
+    });
+  }
+  function rewind() {
+    if (queued) return;
+    const m = model();
+    [...trails.get(puzzle.id)].reverse().forEach((t) => perform(m.invert(t), "rewind"));
+    history.clear();
+  }
+  function showLesson() {
+    $("twistyName").textContent = puzzle.name;
+    $("twistyIntro").textContent = puzzle.intro;
+    $("twistyFacts").replaceChildren(...puzzle.facts.map((f) => el("li", "", f)));
+    $("twistyMethod").textContent = puzzle.method;
+    $("twistyNotation").replaceChildren(...puzzle.notation.map((f) => el("li", "", f)));
+    $("twistyOut").replaceChildren();
+  }
+
+  /** Switch puzzle (a tab, or the URL's #id). The state of each puzzle is kept. */
+  function selectPuzzle(id) {
+    const next = Puzzles.LIST.find((p) => p.id === id) || Puzzles.LIST.find((p) => p.cube3);
+    if (puzzle && next.id === puzzle.id) return;
+    queue = queue.then(() => {
+      const camera = view && view.camera;
+      puzzle = next;
+      if (!histories.has(next.id)) histories.set(next.id, new MoveHistory());
+      history = histories.get(next.id);
+      if (next.cube3) {
+        twisty.setActive(false);
+        cube3.setActive(true, camera);
+        view = cube3;
+      } else {
+        if (!models.has(next.id)) { models.set(next.id, next.build()); trails.set(next.id, []); }
+        const m = models.get(next.id);
+        history.invert = (t) => m.invert(t);
+        cube3.setActive(false);
+        twisty.setActive(true, camera);
+        twisty.setPuzzle(m);
+        view = twisty;
+        showLesson();
+      }
+      $("panel3").hidden = !next.cube3;
+      $("panelTwisty").hidden = !!next.cube3;
+      $("puzzles").querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", b.dataset.puzzle === next.id));
+      document.title = next.cube3 ? "Gia sư Rubik" : `${next.name} — Gia sư Rubik`;
+      try { localStorage.setItem(PUZZLE_KEY, next.id); } catch (e) { /* not saved */ }
+      if (location.hash.slice(1) !== next.id) replaceHash("#" + next.id);
+      buildPads();
+      cubeChanged();
+    });
+  }
+  const PUZZLE_KEY = "rubik-tutor.puzzle";
+  function replaceHash(hash) { try { window.history.replaceState(null, "", hash); } catch (e) { /* file:// */ } }
+  function buildPuzzleTabs() {
+    for (const p of Puzzles.LIST) {
+      const b = el("button", "", p.label);
+      b.setAttribute("role", "tab");
+      b.dataset.puzzle = p.id;
+      b.onclick = () => selectPuzzle(p.id);
+      $("puzzles").appendChild(b);
+    }
+    window.addEventListener("hashchange", () => selectPuzzle(location.hash.slice(1)));
   }
 
   // -- tabs & start-up -------------------------------------------------------------------------
@@ -672,22 +813,33 @@
     skinPrefs = loadSkinPrefs();
     buildSkinPicker();
     applySkin();
-    view = new CubeRenderer($("scene"), { ...DATA, colors: COLORS });
-    view.speed = +$("speed").value;
+    view = cube3 = new CubeRenderer($("scene"), { ...DATA, colors: COLORS });
+    twisty = new TwistyRenderer($("scene"), { ...COLORS, ...Puzzles.EXTRA_COLORS });
+    twisty.setActive(false);
+    applySkin();                       // again, now that both renderers exist (sticker look)
+    cube3.speed = twisty.speed = +$("speed").value;
     buildFeel();
-    view.setState(DATA.solved);
+    cube3.setState(DATA.solved);
+    puzzle = Puzzles.LIST.find((p) => p.cube3);
+    histories.set(puzzle.id, history);
     const cross = $("crossColor");
     for (const c of FACES) cross.appendChild(Object.assign(el("option", "", COLOR_NAMES[c]), { value: c }));
     cross.value = "U";  // white cross: what most learners do
     cross.onchange = cubeChanged;
-    buildPads();
+    buildPuzzleTabs();
     buildEditor();
     document.querySelectorAll(".tabs button").forEach((b) => { b.onclick = () => selectTab(b.dataset.tab); });
     $("undo").onclick = undo;
     $("redo").onclick = redo;
-    $("speed").oninput = () => { view.speed = +$("speed").value; };
-    $("reset").onclick = () => { setState(DATA.solved); playback = null; $("solveOut").replaceChildren(); };
+    $("speed").oninput = () => { cube3.speed = twisty.speed = +$("speed").value; };
+    $("reset").onclick = () => {
+      if (!is3()) return twistyReset();
+      setState(DATA.solved); playback = null; $("solveOut").replaceChildren();
+    };
+    $("twistyScrambleBtn").onclick = twistyScramble;
+    $("rewind").onclick = rewind;
     $("scramble").onclick = async () => {
+      if (!is3()) return twistyScramble();
       const s = await call("scramble", { length: 20 });
       await setState(s.facelets);
       playback = null;
@@ -695,12 +847,15 @@
     };
     $("solve").onclick = solve;
     $("hint").onclick = hint;
-    $("fromCube").onclick = () => loadEditor(view.facelets());
+    $("fromCube").onclick = () => loadEditor(cube3.facelets());
     $("editSolved").onclick = () => loadEditor(DATA.solved);
     $("checkNet").onclick = checkNet;
     $("applyScramble").onclick = applyScramble;
     $("scrambleText").addEventListener("keydown", (e) => { if (e.key === "Enter") applyScramble(); });
-    cubeChanged();
+    let saved = null;
+    try { saved = localStorage.getItem(PUZZLE_KEY); } catch (e) { /* none */ }
+    puzzle = null;                     // selectPuzzle sets it (and the pads, panels, tabs)
+    selectPuzzle(location.hash.slice(1) || saved || "333");
     buildAlgorithms().catch((e) => notice($("algCards"), e.message, "bad"));
     // Build the search tables (~1-2 s) once the first answers are on screen.
     setTimeout(() => call("warm").catch(() => {}), 800);
