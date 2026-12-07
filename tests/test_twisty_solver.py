@@ -16,6 +16,8 @@ from importlib import resources
 
 import pytest
 
+from rubik.cube import Cube
+
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
 WEB = resources.files("rubik.web")
@@ -162,3 +164,50 @@ def test_skewb_has_3149280_positions_and_gods_number_11():
 def test_skewb_solutions_solve_and_are_short():
     for solved, length, steps, optimal in solve_scrambles("skewb"):
         assert solved and optimal and length <= 11
+
+
+# -- Mirror: the 3x3 engine, on virtual colours ------------------------------------------------------
+ROTATIONS = [a + b for a in ("", "x", "x2", "x'", "z", "z'") for b in ("", "y", "y2", "y'")]
+
+
+def held_standard(moves):
+    """The Python cube after `moves`, turned as a whole so its centres are U R F D L B."""
+    for r in ROTATIONS:
+        cube = Cube().apply(moves).apply(r.replace("x", " x").replace("y", " y").replace("z", " z").split())
+        if cube.facelets[4::9] == "URFDLB":
+            return cube.facelets
+    raise AssertionError("no rotation puts the centres home")
+
+
+@pytest.mark.parametrize("moves", [
+    "R U R' U' F2 D L'",
+    "M2 E S' x y' z2 R u' f2 l b d",
+    "U U U",    # the U centre spins, the frame of the centres does not
+])
+def test_mirror_reads_as_a_3x3_in_the_frame_of_its_centres(moves):
+    tokens = moves.split()
+    out = js(f"const p = P.mirror(); {json.dumps(tokens)}.forEach(t => p.apply(t)); return S.cube3View(p).facelets;")
+    assert out == held_standard(tokens)
+
+
+@pytest.mark.slow
+def test_mirror_is_solved_by_the_two_phase_solver():
+    from rubik.twophase import solve as two_phase
+    views = js("""
+        const def = P.LIST.find(d => d.id === 'mirror'), out = [];
+        for (let k = 0; k < 3; k++) {
+            const p = def.build(); def.scramble(p, rand).forEach(t => p.apply(t));
+            if (k === 1) ['x', 'M', "y'"].forEach(t => p.apply(t));
+            out.push({rot: p.rot, view: S.cube3View(p)});
+        }
+        return out;
+    """)
+    for v in views:
+        moves = two_phase(Cube(v["view"]["facelets"]), timeout=10).moves
+        solved = js(f"""
+            const p = P.mirror(); p.rot = {json.dumps(v["rot"])};
+            const ms = S.fromCube3(p, {json.dumps(moves)}, {json.dumps(v["view"]["frame"])});
+            ms.forEach(t => p.apply(t));
+            return p.isSolved();
+        """)
+        assert solved

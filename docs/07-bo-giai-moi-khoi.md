@@ -104,3 +104,19 @@ lời giải vẫn ngắn nhất; nó chỉ phải thử nhiều nút hơn (vài
 Để kiểm tra mà không cần bảng 226 triệu ô, test đếm bằng BFS với **một bit cho mỗi trạng
 thái** (28 MB): **3.149.280 trạng thái, con số của Chúa là 11**, đúng như các tài liệu đã
 công bố.
+
+## 8. Mirror — mượn bộ giải 3x3
+
+Mirror là cơ chế 3x3, nên không cần bộ giải mới. Bộ giải gán cho mỗi viên **"màu ảo"**: màu
+của ô nhà nó trên một khối 3x3 (`P.cube(3)` dựng song song), đọc ra 54 ô theo đúng cách đánh
+số của Python, rồi gửi cho bộ giải hai pha Kociemba có sẵn (bài 2, chạy trong worker của
+engine). Các nước tìm được lại được dịch về cách bạn đang cầm khối.
+
+Chỗ dễ sai là **hệ quy chiếu**. Lấy ma trận của tâm U làm mốc (như góc mốc của 2x2) là *sai*:
+nước U làm tâm U tự xoay tại chỗ, nhưng bộ khung sáu tâm không hề đổi. Hệ quy chiếu đúng
+được dựng từ **vị trí** của hai tâm: `Q` có các hàng `(U × F, U, F)`, nên `Q·U = (0,1,0)` và
+`Q·F = (0,0,1)`. Test `"U U U"` giữ đúng điều này: sau ba nước U, khối ảo phải khớp với khối
+Python mà không cần xoay cả khối.
+
+Test chậm (`-m slow`) giải Mirror đã xáo (kể cả sau `x M y'`) bằng bộ giải hai pha của Python,
+dịch nước về, áp lên Mirror và kiểm tra `isSolved()`.

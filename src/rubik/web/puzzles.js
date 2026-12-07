@@ -317,10 +317,12 @@ const Puzzles = (() => {
       scramble: (p, rand) => randomMoves(p, ["U", "R", "F", "D", "L", "B"], 20, rand),
       intro: "Cơ chế y hệt 3x3, nhưng mọi viên cùng một màu, và mỗi lớp dày mỏng khác nhau. Xáo lên, khối biến " +
              "thành một hình kỳ dị: bạn giải bằng hình dạng thay vì màu.",
-      facts: ["Khác 3x3: hướng của 6 viên tâm cũng phải đúng, vì tâm xoay lệch làm mặt đó không phẳng.",
+      facts: ["Tâm cũng xoay tại chỗ, nhưng chỉ làm mặt lệch rất ít: ứng dụng (và bộ giải) coi khối đã giải khi " +
+              "mọi mặt đều phẳng, tâm xoay hướng nào cũng được.",
               "Trong mô hình, “tâm” của mỗi viên là vị trí của nó trong cơ chế 3x3, không phải giữa khối hộp của nó — " +
               "vì vậy cùng một bộ nước xoay với 3x3."],
-      method: "Giải như 3x3 (ví dụ CFOP), nhận ra từng viên bằng độ dày của nó. Mặt nào phẳng hoàn toàn là mặt đã xong.",
+      method: "Giải như 3x3 (ví dụ CFOP), nhận ra từng viên bằng độ dày của nó. Mặt nào phẳng hoàn toàn là mặt đã xong. " +
+              "Nút “Giải” làm đúng như vậy: gán cho mỗi viên màu của ô nhà nó trên 3x3, rồi dùng bộ giải hai pha của 3x3.",
       notation: [CUBE_NOTE, "M E S: lớp giữa (theo chiều L, D, F)."] },
     { id: "megaminx", label: "Megaminx", name: "Megaminx", build: megaminx,
       pad: prime(["U", "F", "R", "L", "BR", "BL"]), more: [...prime(["DR", "DL", "DBR", "DBL", "B", "D"]), "R++", "R--", "D++", "D--"],

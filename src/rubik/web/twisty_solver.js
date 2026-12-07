@@ -359,7 +359,35 @@ const TwistySolver = (() => {
     throw new Error("no move " + name + " in this frame");
   }
 
-  const canSolve = (id) => Object.prototype.hasOwnProperty.call(DEFS, id);
+  // -- Mirror: the 3x3 engine on virtual colours ------------------------------------------------
+  /*
+   * A Mirror cube is a 3x3 mechanism: give every piece the colours of its home on a 3x3
+   * and the 3x3 solver (Kociemba's two-phase, in the engine's worker) solves it. The
+   * frame comes from the *positions* of two centres, U and F, not from the U centre's
+   * rotation: a U turn spins that centre while the frame of the six centres stays put.
+   * (A centre's spin is not seen by the 54 facelets, nor by Twisty's isSolved.)
+   */
+  const ENGINES = { mirror: "cube3" };
+  let cube3Shadow = null;
+
+  /** {facelets, frame}: the puzzle as a 3x3 held with its centres home (frame = Q). */
+  function cube3View(puzzle) {
+    const shadow = cube3Shadow || (cube3Shadow = P.cube(3));
+    const keyOf = (c) => key(c.map(Math.round));
+    const index = new Map(shadow.pieces.map((p, i) => [keyOf(p.center), i]));
+    const where = (home) => matVec(puzzle.rot[puzzle.pieces.findIndex((p) => keyOf(p.center) === key(home))], home);
+    const up = where([0, 1, 0]), front = where([0, 0, 1]);
+    const Q = [cross(up, front), up, front];   // rows: Q·up = (0,1,0), Q·front = (0,0,1)
+    puzzle.pieces.forEach((p, i) => { shadow.rot[index.get(keyOf(p.center))] = matMul(Q, puzzle.rot[i]); });
+    return { facelets: P.cubeFacelets(shadow, 3), frame: Q };
+  }
+
+  /** 3x3 moves found for cube3View(puzzle), as moves of `puzzle` held as it is. */
+  const fromCube3 = (puzzle, moves, Q) => moves.map((t) => toPlayerFrame(puzzle, t, Q));
+
+  /** Which solver runs a puzzle: "twisty" (this file), "cube3" (the 3x3 engine) or null. */
+  const engineOf = (id) => ENGINES[id] || (Object.prototype.hasOwnProperty.call(DEFS, id) ? "twisty" : null);
+  const canSolve = (id) => engineOf(id) !== null;
 
   /** Solve `puzzle` (a Twisty.Puzzle of solver `id`): {steps, moves, count, optimal, seconds}. */
   function solve(id, puzzle) {
@@ -420,8 +448,8 @@ const TwistySolver = (() => {
     return counts;
   }
 
-  return { pieceModel, readState, solvedState, move, orbits, rank, unrank, solve, canSolve, distanceCounts,
-           countPositions, setup };
+  return { pieceModel, readState, solvedState, move, orbits, rank, unrank, solve, canSolve, engineOf, distanceCounts,
+           countPositions, setup, cube3View, fromCube3, toPlayerFrame };
 })();
 
 if (typeof module !== "undefined") module.exports = TwistySolver;

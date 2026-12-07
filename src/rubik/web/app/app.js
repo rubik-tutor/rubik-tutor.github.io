@@ -805,7 +805,18 @@
     await queue;
     const m = model();
     if (m.isSolved()) return { moves: [], count: 0, steps: [], seconds: 0 };
-    return solveIn(puzzle.id, m.rot);
+    if (TwistySolver.engineOf(puzzle.id) !== "cube3") return solveIn(puzzle.id, m.rot);
+    // A 3x3 mechanism (Mirror): the 3x3 engine solves its virtual colours (two-phase),
+    // and the moves are turned back to the way the puzzle is held.
+    const view3 = TwistySolver.cube3View(m);
+    const data = await call("solve", { facelets: view3.facelets, method: "twophase" });
+    const steps = data.steps.filter((s) => s.moves.length).map((s, i) => ({
+      title: s.title, moves: TwistySolver.fromCube3(m, s.moves, view3.frame),
+      explanation: (i ? "" : "Mỗi viên mang “màu ảo” của ô nhà nó trên khối 3x3, rồi bộ giải hai pha Kociemba " +
+                              "của 3x3 giải nó. ") + s.explanation,
+    }));
+    const moves = steps.flatMap((s) => s.moves);
+    return { steps, moves, count: moves.length, optimal: false, seconds: data.seconds };
   }
   async function twistySolve() {
     const out = $("twistySolution");

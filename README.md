@@ -49,7 +49,8 @@ Skewb, Square-1** (hoặc mở thẳng bằng `#222`, `#444`, `#pyraminx`, `#mir
 `#skewb`, `#sq1`). Mọi loại đều xoay 3D, xáo trộn, hoàn tác, dùng chung skin và cảm giác nam
 châm; mỗi loại có bài giới thiệu (cấu tạo, số trạng thái, cách giải, ký hiệu) và nút "tua
 ngược". Bộ giải và gợi ý: 3x3x3 (đầy đủ, kèm thư viện công thức); 2x2x2, Pyraminx, Skewb
-(lời giải ngắn nhất); các loại khác đang được bổ sung. Mô hình chung: xem [Bài 6](docs/06-cac-loai-khoi.md);
+(lời giải ngắn nhất), Mirror (đọc như 3x3 với "màu ảo", giải bằng hai pha); các loại khác
+đang được bổ sung. Mô hình chung: xem [Bài 6](docs/06-cac-loai-khoi.md);
 bộ giải: [Bài 7](docs/07-bo-giai-moi-khoi.md).
 
 **Giao diện khối (skin):** mục "Giao diện khối" dưới bàn phím xoay cho chọn kiểu khối —
@@ -126,7 +127,7 @@ Rubik nên được tái sử dụng cho toàn khối, cho cross và cho từng 
 | [Bài 4 — TDD và code sạch](docs/04-tdd-va-clean-code.md) | đọc lịch sử git như một khoá học, kỹ thuật test |
 | [Kế hoạch — Ứng dụng web](docs/05-ke-hoach-web.md) | facelet hay cubie? kiến trúc web, các giai đoạn tiếp theo |
 | [Bài 6 — Một mô hình cho mọi loại khối](docs/06-cac-loai-khoi.md) | đa diện lồi bị cắt bởi mặt phẳng: Pyraminx, Megaminx, Skewb, Square-1, Mirror |
-| [Bài 7 — Bộ giải cho mọi khối](docs/07-bo-giai-moi-khoi.md) | từ hình học sang mô hình viên tự động, quỹ đạo, viên mốc, BFS toàn bộ 2x2, Pyraminx hai giai đoạn, Skewb hai bảng |
+| [Bài 7 — Bộ giải cho mọi khối](docs/07-bo-giai-moi-khoi.md) | từ hình học sang mô hình viên tự động, quỹ đạo, viên mốc, BFS toàn bộ 2x2, Pyraminx hai giai đoạn, Skewb hai bảng, Mirror qua bộ giải 3x3 |
 
 Ví dụ chạy được: `examples/state_space.py` (không gian trạng thái bùng nổ ra sao),
 `examples/compare_search.py` (BFS vs IDDFS vs IDA*).
