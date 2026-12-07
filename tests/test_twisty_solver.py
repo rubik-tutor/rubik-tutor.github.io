@@ -255,3 +255,28 @@ def test_square1_phase_one_ends_in_cube_shape_with_the_right_parity():
         return res;
     """)
     assert out == [[True, True]] * 6
+
+
+# -- Megaminx: piece by piece, then commutators for the last layer ----------------------------------
+def test_megaminx_last_layer_commutators_are_pure_and_enough():
+    # Found by the machine, not typed in: every macro changes U-layer slots only, and
+    # together they reach every last-layer position (even permutations: a fifth of a
+    # turn cycles 5 pieces) — 5!/2 · 2^4 for the edges, 5!/2 · 3^4 for the corners.
+    out = js("return S.megaminx.lastLayerReach();")
+    assert out == {"pure": True, "edges": 960, "corners": 4860}
+
+
+def test_megaminx_solutions_solve_any_scramble():
+    out = js("""
+        const def = P.LIST.find(d => d.id === 'megaminx'), res = [];
+        for (let k = 0; k < 2; k++) {
+            const p = def.build();
+            // a WCA-style scramble turns the centres too (R++ / D++): the frame comes from them
+            def.scramble(p, rand).forEach(t => p.apply(t));
+            const sol = S.solve('megaminx', p);
+            sol.moves.forEach(t => p.apply(t));
+            res.push([p.isSolved(), sol.steps.length >= 6]);
+        }
+        return res;
+    """)
+    assert out == [[True, True], [True, True]]

@@ -331,7 +331,8 @@ const Puzzles = (() => {
       intro: "Khối 12 mặt ngũ giác, mỗi mặt 11 ô: 1 tâm, 5 cạnh, 5 góc. Mỗi nước xoay ⅕ vòng (72°).",
       facts: ["≈ 1,01 × 10⁶⁸ trạng thái.", "20 góc, 30 cạnh và 12 tâm cố định (tâm không đổi chỗ, như 3x3)."],
       method: "Như 3x3 mở rộng: làm ngôi sao (5 cạnh quanh mặt trắng), ghép góc–cạnh từng ô (F2L), lần lượt các " +
-              "mặt xung quanh, cuối cùng lớp cuối với OLL/PLL kiểu 5 cạnh.",
+              "mặt xung quanh, cuối cùng lớp cuối với OLL/PLL kiểu 5 cạnh. Nút “Giải” đi đúng thứ tự đó; " +
+              "các công thức lớp cuối là commutator [X, Y] do máy tự tìm.",
       notation: ["U F R L BR BL / DR DL DBR DBL B D: xoay mặt đó ⅕ vòng; 2 là ⅖ vòng.",
                  "R++ / R--: xoay ⅖ vòng cả khối trừ mặt L; D++ / D--: cả khối trừ mặt U (kiểu xáo Pochmann của WCA)."] },
     { id: "skewb", label: "Skewb", name: "Skewb", build: skewb, columns: 4,

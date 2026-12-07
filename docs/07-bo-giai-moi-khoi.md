@@ -148,3 +148,43 @@ Bộ giải chạy hai pha, đếm theo số lần "/":
 parity" mà pha 2 giải được không suy ra bằng tay mà được **tính**: đó là những trạng thái mà
 các nước của pha 2 đi tới được từ trạng thái đã giải. Kết quả là đúng 9 trạng thái, một cho
 mỗi cách lệch của hai lớp.
+
+## 10. Megaminx — từng viên một, rồi máy tự tìm công thức
+
+Megaminx có 50 viên chuyển động (20 góc, 30 cạnh), nên không bảng nào chứa hết được. Bộ giải
+làm như người: từng lớp từ mặt D lên, mỗi lần một viên, rồi lớp cuối bằng công thức. Điểm
+đặc biệt là các công thức do **máy tự tìm**.
+
+**Hệ quy chiếu.** Nước xáo kiểu WCA (`R++`, `D++`) xoay gần hết khối, kéo theo các tâm. Như
+với Mirror, hệ quy chiếu dựng từ **vị trí** của tâm U và tâm F (trực chuẩn hoá Gram–Schmidt,
+vì hai pháp tuyến không vuông góc nhau).
+
+**Từng viên một.** IDA* chỉ dùng các mặt quanh ô đích (và các ô kề nó) và quanh chỗ viên
+đang nằm. Heuristic là giá trị lớn nhất của các pattern database nhỏ: của chính viên đó, và
+của từng **cặp** viên đã xong, để tìm kiếm phải trả chúng về chỗ cũ. Bảng được dựng khi cần
+và giữ lại cho lần sau. Mỗi lần tìm có **ngân sách nút**, kèm một "thang" dự phòng:
+
+1. tìm thẳng (tối đa 7 nước);
+2. đưa viên lên lớp U trước, rồi chèn xuống;
+3. dùng cả 12 mặt.
+
+Nhờ vậy mỗi bước đều có giới hạn thời gian. Đo thực tế: viên lớp D chỉ cần vài nút, còn vài
+viên của lớp thứ hai từng tốn hàng triệu nút trước khi có thang này.
+
+**Lớp cuối: commutator.** Với hai chuỗi nước X, Y, xét `[X, Y] = X Y X⁻¹ Y⁻¹`. Nếu các ô mà X
+động tới và các ô mà Y động tới **chung đúng một ô** s, thì `[X, Y]` đổi vòng đúng 3 viên ở s,
+X⁻¹(s), Y(s) và không đụng gì khác. Thoạt nhìn `[R' D' R, U]` có vẻ chỉ đổi vòng góc lớp trên,
+nhưng tính ra thì ô thứ ba của nó nằm ở lớp dưới. Muốn cả ba ô đều nằm trong lớp U thì Y phải
+là một mặt khác, kiểu A-perm `[R' F R', B2]`. Máy làm như sau:
+
+* thử mọi X dài ≤ 3 nước với mọi nước Y, giữ lại những `[X, Y]` chỉ đụng lớp U;
+* thêm các cặp góc xoay ngược nhau `[(A B A⁻¹ B⁻¹)ᵏ, U]`;
+* thêm kiểu lật cạnh kinh điển `A B U B⁻¹ U⁻¹ A⁻¹`.
+
+Kết quả là 89 công thức, tìm trong khoảng 2 giây. Test kiểm tra chúng **thuần** (chỉ đụng
+lớp U) và **đủ**: đi tới được 960 trạng thái cạnh (`5!/2 · 2⁴`) và 4.860 trạng thái góc
+(`5!/2 · 3⁴`). Chỉ có hoán vị chẵn, vì mỗi nước ⅕ vòng đổi vòng 5 viên. Cuối cùng, BFS trên
+các công thức giải xong cạnh, rồi giải góc bằng những công thức không đụng tới cạnh.
+
+Kết quả thường là **200–245 nước**, tìm trong 2–5 giây. Con số này cùng cỡ với một người giải
+theo phương pháp cơ bản.
