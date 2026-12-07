@@ -229,13 +229,15 @@ const TwistySolver = (() => {
    * as soon as depth + heuristic exceeds it. Optimal: the first solution found is the
    * shortest, given admissible tables. Returns move numbers, or null past maxDepth.
    */
-  function idaStar(solver, values, maxDepth = 30) {
-    const { coords, tables, allowed, M } = solver;
+  function idaStar(stage, values, maxDepth = 30) {
+    const { coords, tables, allowed, M } = stage;
+    const C = coords.length;
     const h = (v) => {
       let best = 0;
       for (const t of tables) {
-        const d = t.dist[indexOf(t.coords, t.coords.map((c) => v[coords.indexOf(c)]))];
-        if (d > best) best = d;
+        let j = 0;
+        for (let c = 0; c < t.pos.length; c++) j = j * t.coords[c].size + v[t.pos[c]];
+        if (t.dist[j] > best) best = t.dist[j];
       }
       return best;
     };
@@ -245,7 +247,8 @@ const TwistySolver = (() => {
       if (est === 0) return true;
       if (est > left) return false;
       for (const m of allowed[last + 1]) {
-        const w = v.map((c, i) => coords[i].next[c * M + m]);
+        const w = new Array(C);
+        for (let i = 0; i < C; i++) w[i] = coords[i].next[v[i] * M + m];
         path.push(m);
         if (dfs(w, left - 1, m)) return true;
         path.pop();
@@ -258,50 +261,90 @@ const TwistySolver = (() => {
 
   // -- the solvers ------------------------------------------------------------------------------
   /*
-   * Each solver: the build of its puzzle, its moves, a reference direction (the slot
-   * whose piece defines the frame; null = the puzzle cannot be turned as a whole) and
-   * its pattern databases (lists of coordinates by orbit).
+   * A solver is a list of stages. A stage: its moves (tokens), its pattern databases
+   * (lists of [kind, orbit], picked from the orbits its moves make) and the words that
+   * explain it. Each stage's goal is "every one of its tables at distance 0", and a
+   * later stage must not undo an earlier one (the Pyraminx tips: tip turns never touch
+   * the rest). `ref`: the direction of the reference piece (see toPlayerFrame), or none.
    */
-  const turns = (faces) => faces.flatMap((f) => [f, f + "2", f + "'"]);
+  const turns = (faces, amounts = ["", "2", "'"]) => faces.flatMap((f) => amounts.map((a) => f + a));
+  const both = (orbit) => [["perm", orbit], ["ori", orbit]];
+  const far = (slots, r) => (o) => Math.hypot(...slots[o[0]].center) > r;
   const DEFS = {
     "222": {
-      build: () => P.cube(2), tokens: turns(["U", "R", "F"]), ref: [-1, -1, -1],
-      // One table for everything: 7! · 3^7 entries, 3,674,160 of them reachable.
-      tables: (orbs) => [orbs.filter((o) => o.length > 1).flatMap((o) => [["perm", o], ["ori", o]])],
-      title: (n) => `Lời giải ngắn nhất — ${n} nước`,
-      explanation: "Giữ yên một góc, chỉ xoay ba mặt không chạm vào nó. Một bảng khoảng cách duyệt BFS toàn bộ " +
-                   "3.674.160 trạng thái, nên mỗi bước chỉ cần đi tới trạng thái gần đích hơn một nước: lời giải " +
-                   "luôn ngắn nhất (tối ưu).",
+      ref: [-1, -1, -1],
+      stages: [{
+        tokens: turns(["U", "R", "F"]),
+        // One table for everything: 7! · 3^7 entries, 3,674,160 of them reachable.
+        tables: (orbs) => [orbs.filter((o) => o.length > 1).flatMap(both)],
+        title: (n) => `Lời giải ngắn nhất — ${n} nước`,
+        explanation: "Giữ yên một góc, chỉ xoay ba mặt không chạm vào nó. Một bảng khoảng cách duyệt BFS toàn bộ " +
+                     "3.674.160 trạng thái, nên mỗi bước chỉ cần đi tới trạng thái gần đích hơn một nước: lời giải " +
+                     "luôn ngắn nhất (tối ưu).",
+      }],
+    },
+    pyraminx: {
+      stages: [{
+        tokens: turns(["U", "L", "R", "B"], ["", "'"]),
+        // 6 edges (place and flip) and 4 centres (twist): 720 · 64 · 81 entries, 933,120
+        // reachable. The tips are left for the next stage.
+        tables: (orbs, slots) => [orbs.filter((o) => !far(slots, 1.2)(o)).flatMap((o) => (o.length > 1 ? both(o) : [["ori", o]]))],
+        title: (n) => `Lớp lớn — ${n} nước (ngắn nhất)`,
+        explanation: "Bỏ qua 4 chóp, chỉ xoay U L R B. Bảng khoảng cách BFS toàn bộ 933.120 trạng thái (6 cạnh, " +
+                     "4 tâm ba màu) cho lời giải ngắn nhất.",
+      }, {
+        tokens: turns(["u", "l", "r", "b"], ["", "'"]),
+        tables: (orbs, slots) => [orbs.filter(far(slots, 1.2)).map((o) => ["ori", o])],
+        title: (n) => `Chóp — ${n} nước`,
+        explanation: "Mỗi chóp xoay riêng, không đụng tới viên nào khác: chỉnh cho khớp với tâm ba màu bên dưới, " +
+                     "nhiều nhất 1 nước mỗi chóp.",
+      }],
+    },
+    skewb: {
+      ref: [1, 1, 1],
+      stages: [{
+        tokens: turns(["R", "U", "L", "B"], ["", "'"]),
+        // Two tables: the 6 centres (720), and every corner (24 · 81 · 6 · 27 = 314,928).
+        tables: (orbs) => [[["perm", orbs.find((o) => o.length === 6)]],
+                           orbs.filter((o) => o.length === 3 || o.length === 4).flatMap(both)],
+        title: (n) => `Lời giải ngắn nhất — ${n} nước`,
+        explanation: "Góc Trên-Trước-Phải đứng yên (không nước nào trong R U L B chạm vào nó). IDA* với hai " +
+                     "pattern database: chỗ của 6 tâm, và chỗ cùng hướng của 7 góc còn lại. Mỗi bảng không bao giờ " +
+                     "đánh giá quá số nước thật, nên lời giải tìm được là ngắn nhất.",
+      }],
     },
   };
 
   const solvers = new Map();
   function setup(id) {
     if (solvers.has(id)) return solvers.get(id);
-    const def = DEFS[id], puzzle = def.build();
-    const model = pieceModel(puzzle, def.tokens);
-    const orbs = orbits(model), M = def.tokens.length;
-    const coordCache = new Map();
-    const coordFor = (kind, orbit) => {
-      const k = kind + orbit.join(",");
-      if (!coordCache.has(k)) {
-        const c = coordinate(model, kind, orbit);
-        c.solved = c.encode(solvedState(model));
-        coordCache.set(k, c);
-      }
-      return coordCache.get(k);
-    };
-    const tables = def.tables(orbs).map((list) => patternTable(list.map(([kind, o]) => coordFor(kind, o)), M));
-    const coords = [...coordCache.values()];
-    const ref = def.ref && model.slots.findIndex((s) => parallel(s.center, def.ref) && dot(s.center, def.ref) > 0);
-    const solver = { def, model, coords, tables, M, allowed: successors(model), ref };
+    const def = DEFS[id], puzzle = P.LIST.find((p) => p.id === id).build();
+    let ref = null;
+    const stages = def.stages.map((st) => {
+      const model = pieceModel(puzzle, st.tokens), M = st.tokens.length;
+      const coordCache = new Map();
+      const coordFor = (kind, orbit) => {
+        const k = kind + orbit.join(",");
+        if (!coordCache.has(k)) {
+          const c = coordinate(model, kind, orbit);
+          c.solved = c.encode(solvedState(model));
+          coordCache.set(k, c);
+        }
+        return coordCache.get(k);
+      };
+      const tables = st.tables(orbits(model), model.slots).map((list) => patternTable(list.map(([kind, o]) => coordFor(kind, o)), M));
+      const coords = [...coordCache.values()];
+      for (const t of tables) t.pos = t.coords.map((c) => coords.indexOf(c));
+      if (def.ref) ref = model.slots.findIndex((s) => parallel(s.center, def.ref) && dot(s.center, def.ref) > 0);
+      return { ...st, model, coords, tables, M, allowed: successors(model) };
+    });
+    const solver = { def, stages, ref };
     solvers.set(id, solver);
     return solver;
   }
 
   /** The frame in which the reference piece is home: Q = (its rotation)⁻¹. */
-  const frameOf = (solver, puzzle) =>
-    (solver.ref === null || solver.ref === undefined ? null : transpose(puzzle.rot[solver.model.slots[solver.ref].piece]));
+  const frameOf = (solver, puzzle) => (solver.ref === null ? null : transpose(puzzle.rot[solver.stages[0].model.slots[solver.ref].piece]));
 
   /** A token of the reference frame, as the player holds the puzzle (axis R·a, R = Q⁻¹). */
   function toPlayerFrame(puzzle, token, Q) {
@@ -322,21 +365,63 @@ const TwistySolver = (() => {
   function solve(id, puzzle) {
     const started = Date.now();
     const solver = setup(id), Q = frameOf(solver, puzzle);
-    const state = readState(solver.model, puzzle, Q);
-    const path = idaStar(solver, solver.coords.map((c) => c.encode(state)));
-    const moves = path.map((m) => toPlayerFrame(puzzle, solver.def.tokens[m], Q));
-    const steps = moves.length ? [{ title: solver.def.title(moves.length), moves, explanation: solver.def.explanation }] : [];
+    let state = readState(solver.stages[0].model, puzzle, Q);
+    const steps = [];
+    for (const stage of solver.stages) {
+      const path = idaStar(stage, stage.coords.map((c) => c.encode(state)));
+      if (path === null) throw new Error("không tìm được lời giải");
+      for (const m of path) state = move(stage.model, state, m);
+      const moves = path.map((m) => toPlayerFrame(puzzle, stage.tokens[m], Q));
+      if (moves.length) steps.push({ title: stage.title(moves.length), moves, explanation: stage.explanation });
+    }
+    const moves = steps.flatMap((s) => s.moves);
     return { steps, moves, count: moves.length, optimal: true, seconds: (Date.now() - started) / 1000 };
   }
 
   /** How many positions at each distance (the first table of a solver whose table is exact). */
   function distanceCounts(id) {
     const counts = [];
-    for (const d of setup(id).tables[0].dist) if (d !== 255) counts[d] = (counts[d] || 0) + 1;
+    for (const d of setup(id).stages[0].tables[0].dist) if (d !== 255) counts[d] = (counts[d] || 0) + 1;
     return counts;
   }
 
-  return { pieceModel, readState, solvedState, move, orbits, rank, unrank, solve, canSolve, distanceCounts, setup };
+  /**
+   * Positions at each distance for a solver's first stage, counted by BFS over all its
+   * coordinates together (a bit per position visited): the size of the state space and
+   * God's number, without a table of distances that would not fit.
+   */
+  function countPositions(id) {
+    const { coords, M } = setup(id).stages[0];
+    const total = coords.reduce((a, c) => a * c.size, 1);
+    const seen = new Uint8Array(Math.ceil(total / 8));
+    const encode = (v) => v.reduce((j, x, c) => j * coords[c].size + x, 0);
+    const decode = (j) => {
+      const v = new Array(coords.length);
+      for (let c = coords.length - 1; c >= 0; c--) { v[c] = j % coords[c].size; j = (j - v[c]) / coords[c].size; }
+      return v;
+    };
+    let frontier = [encode(coords.map((c) => c.solved))];
+    seen[frontier[0] >> 3] |= 1 << (frontier[0] & 7);
+    const counts = [];
+    while (frontier.length) {
+      counts.push(frontier.length);
+      const next = [];
+      for (const j of frontier) {
+        const v = decode(j);
+        for (let m = 0; m < M; m++) {
+          let k = 0;
+          for (let c = 0; c < coords.length; c++) k = k * coords[c].size + coords[c].next[v[c] * M + m];
+          const byte = Math.floor(k / 8), bit = 1 << (k % 8);
+          if (!(seen[byte] & bit)) { seen[byte] |= bit; next.push(k); }
+        }
+      }
+      frontier = next;
+    }
+    return counts;
+  }
+
+  return { pieceModel, readState, solvedState, move, orbits, rank, unrank, solve, canSolve, distanceCounts,
+           countPositions, setup };
 })();
 
 if (typeof module !== "undefined") module.exports = TwistySolver;

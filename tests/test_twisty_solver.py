@@ -120,3 +120,45 @@ def test_solve_reports_steps_for_the_lesson():
 
 def test_puzzles_without_a_solver_say_so():
     assert js("return [S.canSolve('222'), S.canSolve('nope')];") == [True, False]
+
+
+def solve_scrambles(pid, count=10, extra=""):
+    """Scramble puzzle `pid` `count` times, solve, apply: [[solved?, length, steps], ...]."""
+    return js(f"""
+        const def = P.LIST.find(d => d.id === {json.dumps(pid)}), out = [];
+        for (let k = 0; k < {count}; k++) {{
+            const p = def.build();
+            def.scramble(p, rand).forEach(t => p.apply(t));
+            {extra}
+            const sol = S.solve({json.dumps(pid)}, p);
+            sol.moves.forEach(t => p.apply(t));
+            out.push([p.isSolved(), sol.count, sol.steps.map(s => s.moves.length), sol.optimal]);
+        }}
+        return out;
+    """)
+
+
+# -- Pyraminx --------------------------------------------------------------------------------------
+def test_pyraminx_has_933120_positions_without_its_tips_and_gods_number_11():
+    counts = js("return S.countPositions('pyraminx');")
+    assert sum(counts) == 933_120
+    assert len(counts) - 1 == 11
+
+
+def test_pyraminx_is_solved_layers_first_then_tips():
+    for solved, length, steps, optimal in solve_scrambles("pyraminx"):
+        assert solved and optimal
+        big, tips = steps
+        assert big <= 11 and tips <= 4
+
+
+# -- Skewb ---------------------------------------------------------------------------------------
+def test_skewb_has_3149280_positions_and_gods_number_11():
+    counts = js("return S.countPositions('skewb');")
+    assert sum(counts) == 3_149_280
+    assert len(counts) - 1 == 11
+
+
+def test_skewb_solutions_solve_and_are_short():
+    for solved, length, steps, optimal in solve_scrambles("skewb"):
+        assert solved and optimal and length <= 11

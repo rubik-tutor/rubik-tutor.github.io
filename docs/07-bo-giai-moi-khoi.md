@@ -69,3 +69,38 @@ Test kiểm tra bảng với số liệu đã được công bố về số tr�
 
 Dòng cuối chính là **"con số của Chúa" (God's number) của 2x2 là 11**: chỉ có 2.644 trạng thái
 cần đủ 11 nước.
+
+## 5. Bộ giải nhiều giai đoạn
+
+Một bộ giải là một **danh sách giai đoạn**. Mỗi giai đoạn có bộ nước riêng và các pattern
+database riêng. Đích của nó là "mọi bảng của giai đoạn bằng 0", và giai đoạn sau không được
+phá thành quả của giai đoạn trước. Ở 2x2 và Skewb chỉ có một giai đoạn; ở Pyraminx có hai.
+
+## 6. Pyraminx — lớp lớn trước, chóp sau
+
+Chóp (tip) xoay riêng và không đụng tới viên nào khác. Vì vậy bộ giải tách làm hai:
+
+1. **Lớp lớn** (U L R B): 6 cạnh (đổi chỗ, lật) và 4 tâm ba màu (xoay), tạo bảng
+   `720 · 64 · 81` ô, trong đó 933.120 ô với tới được. BFS toàn bộ cho lời giải ngắn nhất.
+2. **Chóp** (u l r b): mỗi chóp cần nhiều nhất 1 nước.
+
+Hai giai đoạn ghép lại vẫn ngắn nhất: mỗi chóp lệch cần ít nhất một nước chóp, và nước lớp
+lớn không sửa được độ lệch giữa chóp và tâm bên dưới (chúng luôn xoay cùng nhau).
+
+Test đếm lại bằng BFS: **933.120 trạng thái, con số của Chúa là 11** (không tính chóp).
+
+## 7. Skewb — khi một bảng không đủ chỗ
+
+Giữ yên góc Trên-Trước-Phải (không nước nào trong R U L B chạm vào nó). Không gian trạng
+thái gộp mọi tọa độ có `720 · 24 · 81 · 6 · 27 ≈ 226 triệu` ô. Như vậy là quá lớn cho một bảng
+khoảng cách trong trình duyệt. Thay vào đó, bộ giải dùng **hai bảng nhỏ**:
+
+* chỗ của 6 tâm: 720 ô;
+* chỗ và hướng của 7 góc: 314.928 ô.
+
+IDA* lấy giá trị **lớn hơn** của hai bảng làm heuristic. Cả hai đều không đánh giá quá, nên
+lời giải vẫn ngắn nhất; nó chỉ phải thử nhiều nút hơn (vài mili-giây).
+
+Để kiểm tra mà không cần bảng 226 triệu ô, test đếm bằng BFS với **một bit cho mỗi trạng
+thái** (28 MB): **3.149.280 trạng thái, con số của Chúa là 11**, đúng như các tài liệu đã
+công bố.
