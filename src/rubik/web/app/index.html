@@ -100,6 +100,26 @@
         <input id="scrambleText" type="text" placeholder="Ví dụ: R U R' U' F2 D" autocomplete="off" spellcheck="false">
         <button id="applyScramble">Áp dụng</button>
       </div>
+      <h2>Quét khối thật bằng camera</h2>
+      <p class="lead">Cho camera xem lần lượt 6 mặt, mỗi lần đặt mặt khối vừa khít khung 3×3. Máy lấy 6 tâm làm
+        bảng màu, rồi đọc theo từng viên, nên không sợ ánh sáng vàng hay khối khác hãng.</p>
+      <div class="form-row">
+        <button id="scanStart" class="primary">📷 Bật camera</button>
+      </div>
+      <div id="scanner" hidden>
+        <div class="scan-view" id="scanView">
+          <video id="scanVideo" playsinline muted></video>
+          <div class="scan-grid" id="scanGrid"></div>
+        </div>
+        <p class="scan-step" id="scanStep"></p>
+        <div class="form-row">
+          <button id="scanShot" class="primary">Chụp mặt này</button>
+          <button id="scanFlip" title="Camera trước / sau">🔄 Đổi camera</button>
+          <button id="scanStop">Tắt camera</button>
+        </div>
+        <div class="scan-faces" id="scanFaces"></div>
+      </div>
+      <div id="scanOut" class="out"></div>
       <h2>Tô màu khối thật của bạn</h2>
       <p class="lead">Cầm khối với tâm trắng ở trên, tâm xanh lá ở trước. Chọn màu rồi chạm vào ô để tô.</p>
       <div class="palette" id="palette"></div>
@@ -193,6 +213,7 @@
 <script src="static/twisty_solver.js"></script>
 <script src="static/app_logic.js"></script>
 <script src="static/fingertricks.js"></script>
+<script src="static/camera_scan.js"></script>
 <script src="static/app.js"></script>
 </body>
 </html>

@@ -393,19 +393,22 @@
       b.style.gridColumn = cell.x + 1; b.style.gridRow = cell.y + 1;
       b.dataset.index = cell.index;
       b.setAttribute("aria-label", `Ô ${cell.index}`);
-      if (!cell.center) b.onclick = () => { editor[cell.index] = paint; drawEditor(); };
+      if (!cell.center) b.onclick = () => { editor[cell.index] = paint; doubts.delete(cell.index); drawEditor(); };
       net.appendChild(b);
     }
     loadEditor(DATA.solved);
   }
-  function loadEditor(facelets) { editor = [...facelets]; drawEditor(); }
+  let doubts = new Set();   // stickers the camera reading overruled: the learner should check them
+  function loadEditor(facelets, check = []) { editor = [...facelets]; doubts = new Set(check); drawEditor(); }
   function drawEditor() {
-    for (const b of $("net").children) b.style.background = COLORS[editor[+b.dataset.index]];
+    for (const b of $("net").children) {
+      b.style.background = COLORS[editor[+b.dataset.index]];
+      b.classList.toggle("doubt", doubts.has(+b.dataset.index));
+    }
     const counts = colorCounts(editor.join(""));
     $("counts").replaceChildren(...FACES.map((c) => el("span", counts[c] === 9 ? "" : "off", `${COLOR_NAMES[c]}: ${counts[c]}/9`)));
   }
-  async function checkNet() {
-    const out = $("editOut");
+  async function checkNet(out = $("editOut")) {
     try {
       const s = await call("state", { facelets: editor.join(""), cross: "D" });
       if (!s.valid) return notice(out, s.error, "bad");
@@ -413,6 +416,151 @@
       playback = null; $("solveOut").replaceChildren();
       notice(out, "Hợp lệ! Khối 3D đã được cập nhật. Mở tab “Giải” hoặc “Gợi ý”.", "good");
     } catch (e) { notice(out, e.message, "bad"); }
+  }
+  /*
+   * Camera scan (the pure logic is camera_scan.js). A small canvas copies the video ~8
+   * times a second; the nine sticker colours inside the guide are painted on the guide,
+   * so the learner sees what the machine sees. "Chụp" keeps them for the current face;
+   * after the sixth, CameraScan.decode reads the cube and the colour net below receives
+   * it, the stickers it overruled outlined, for a last check before "Kiểm tra & áp dụng".
+   * The picture is mirrored for a front camera (a mirror is easier to aim with), never
+   * the pixels: the camera sees a face the way a person facing it would.
+   */
+  const scan = { stream: null, timer: null, facing: "environment", mirror: false, faces: {}, step: 0, live: null };
+  async function startScan() {
+    const out = $("scanOut");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return notice(out, "Trình duyệt này không cho trang dùng camera (cần trang https, hoặc một trình duyệt mới hơn).", "bad");
+    }
+    stopCamera();
+    try {
+      scan.stream = await navigator.mediaDevices.getUserMedia({
+        audio: false, video: { facingMode: { ideal: scan.facing }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    } catch (e) {
+      const why = e.name === "NotAllowedError" ? "Bạn chưa cho phép dùng camera — hãy bật quyền camera cho trang này rồi thử lại."
+                : e.name === "NotFoundError" ? "Không tìm thấy camera nào." : "Không mở được camera: " + e.message;
+      return notice(out, why, "bad");
+    }
+    out.replaceChildren();
+    const video = $("scanVideo");
+    video.srcObject = scan.stream;
+    await video.play().catch(() => {});
+    const settings = scan.stream.getVideoTracks()[0].getSettings ? scan.stream.getVideoTracks()[0].getSettings() : {};
+    scan.mirror = settings.facingMode ? settings.facingMode === "user" : true;    // a laptop's webcam faces the user
+    $("scanView").classList.toggle("mirror", scan.mirror);
+    $("scanner").hidden = false;
+    $("scanStart").hidden = true;
+    if (!Object.keys(scan.faces).length) scan.step = 0;
+    drawScanFaces();
+    scan.timer = setInterval(scanFrame, 120);
+  }
+  function stopCamera() {
+    clearInterval(scan.timer); scan.timer = null;
+    if (scan.stream) scan.stream.getTracks().forEach((t) => t.stop());
+    scan.stream = null;
+    const video = $("scanVideo");
+    if (video) video.srcObject = null;
+  }
+  function stopScan() {
+    if (!scan.stream && $("scanner").hidden) return;
+    stopCamera();
+    $("scanner").hidden = true;
+    $("scanStart").hidden = false;
+  }
+  /** Read the guide's nine colours off the current video frame. */
+  function scanFrame() {
+    const video = $("scanVideo");
+    if (!video.videoWidth) return;
+    const w = 240, h = Math.round(240 * video.videoHeight / video.videoWidth);
+    const canvas = scan.canvas || (scan.canvas = document.createElement("canvas"));
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(video, 0, 0, w, h);
+    const box = CameraScan.gridBox(w, h);
+    scan.live = CameraScan.sampleFace(ctx.getImageData(0, 0, w, h).data, w, h, box);
+    // The guide in the page's coordinates (the video keeps its aspect ratio: width 100%).
+    const grid = $("scanGrid");
+    Object.assign(grid.style, { left: 100 * box.x / w + "%", top: 100 * box.y / h + "%",
+                                width: 100 * box.size / w + "%", height: 100 * box.size / h + "%" });
+    if (grid.children.length !== 9) grid.replaceChildren(...Array.from({ length: 9 }, () => el("span")));
+    // Cell i of the picture is drawn where the learner sees it (mirrored with the video).
+    scan.live.forEach((rgb, i) => {
+      const shown = scan.mirror ? 3 * Math.floor(i / 3) + (2 - (i % 3)) : i;
+      grid.children[shown].style.setProperty("--seen", `rgb(${rgb.join(",")})`);
+    });
+    // The current face's thumbnail shows the live reading until it is captured.
+    const thumb = document.querySelector("#scanFaces .scan-face.current .mini");
+    if (thumb && !scan.faces[CameraScan.SCAN_ORDER[scan.step].face]) {
+      scan.live.forEach((rgb, i) => { thumb.children[i].style.background = `rgb(${rgb.join(",")})`; });
+    }
+  }
+  function drawScanFaces() {
+    const order = CameraScan.SCAN_ORDER, cur = order[scan.step];
+    $("scanStep").replaceChildren(el("b", "", `${scan.step + 1}/6 · ${cur.name}: `), document.createTextNode(cur.how));
+    $("scanFaces").replaceChildren(...order.map((o, k) => {
+      const b = el("button", "scan-face" + (k === scan.step ? " current" : ""));
+      b.title = `${o.name} — bấm để chụp lại`;
+      const mini = el("span", "mini");
+      for (let i = 0; i < 9; i++) {
+        const c = el("span");
+        if (scan.faces[o.face]) c.style.background = `rgb(${scan.faces[o.face][i].join(",")})`;
+        mini.appendChild(c);
+      }
+      b.append(mini, el("span", "", o.name));
+      b.onclick = () => { scan.step = k; delete scan.faces[o.face]; drawScanFaces(); };
+      return b;
+    }));
+  }
+  function captureFace() {
+    if (!scan.live) return;
+    const out = $("scanOut"), face = CameraScan.SCAN_ORDER[scan.step].face;
+    // The centre must be new: the same centre twice means the cube was not turned.
+    const centre = CameraScan.srgbToLab(scan.live[4]);
+    for (const [f, cells] of Object.entries(scan.faces)) {
+      if (f !== face && CameraScan.distance(centre, CameraScan.srgbToLab(cells[4])) < 6) {
+        const other = CameraScan.SCAN_ORDER.find((o) => o.face === f).name.toLowerCase();
+        return notice(out, `Tâm này giống tâm ${other} đã chụp — bạn đã xoay khối sang mặt mới chưa?`, "bad");
+      }
+    }
+    scan.faces[face] = scan.live.map((c) => c.slice());
+    out.replaceChildren();
+    const next = CameraScan.SCAN_ORDER.findIndex((o) => !scan.faces[o.face]);
+    if (next >= 0) { scan.step = next; drawScanFaces(); return; }
+    drawScanFaces();
+    finishScan();
+  }
+  function finishScan() {
+    const out = $("scanOut");
+    const res = CameraScan.decode(scan.faces);
+    if (res.error) {
+      scan.step = CameraScan.SCAN_ORDER.findIndex((o) => o.face === res.same[1]);
+      drawScanFaces();
+      return notice(out, res.error + " Hãy chụp lại mặt đang được chọn.", "bad");
+    }
+    stopScan();
+    loadEditor(res.facelets, res.corrected);
+    const names = Object.fromEntries(CameraScan.SCAN_ORDER.map((o) => [o.face, o.name.toLowerCase()]));
+    const lines = [el("div", "", "Đã đọc xong khối! Bảng màu bên dưới là khối máy đọc được — so lại với khối thật, rồi bấm “Kiểm tra & áp dụng”.")];
+    if (res.corrected.length) {
+      lines.push(el("div", "", `Máy đã sửa ${res.corrected.length} ô (viền đỏ) cho khớp với một khối hợp lệ: ô đó trông giống ` +
+                                "màu khác, nhưng các viên quanh nó chỉ cho phép màu này. Hãy nhìn kỹ những ô đó."));
+    }
+    const turned = Object.entries(res.rotations);
+    if (turned.length) {
+      lines.push(el("div", "", "Ảnh của " + turned.map(([f, k]) => `${names[f]} (${k === 2 ? "180°" : "90°"})`).join(", ") +
+                               " bị cầm xoay — máy đã tự xoay lại."));
+    }
+    const box = el("div", "notice " + (res.corrected.length > 4 ? "bad" : "good"));
+    box.append(...lines);
+    if (res.corrected.length > 4) box.append(el("div", "", "Nhiều ô phải sửa: có thể ánh sáng quá tối/chói — nên chụp lại ở chỗ sáng đều."));
+    const again = el("button", "", "Quét lại từ đầu");
+    again.onclick = () => { scan.faces = {}; scan.step = 0; startScan(); };
+    const apply = el("button", "primary", "Kiểm tra & áp dụng");
+    apply.onclick = () => checkNet(out);
+    const row = el("div", "form-row");
+    row.append(apply, again);
+    out.replaceChildren(box, row);
+    $("net").scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
   async function applyScramble() {
     const out = $("editOut");
@@ -1298,6 +1446,7 @@
     const next = Puzzles.LIST.find((p) => p.id === id) || Puzzles.LIST.find((p) => p.cube3);
     if (puzzle && next.id === puzzle.id) return;
     stopDrill();
+    stopScan();
     queue = queue.then(() => {
       const camera = view && view.camera;
       puzzle = next;
@@ -1347,6 +1496,7 @@
    */
   function selectTab(name) {
     if (name !== "finger") stopDrill();
+    if (name !== "edit") stopScan();
     for (const bar of document.querySelectorAll(".tabs")) {
       const buttons = [...bar.querySelectorAll("button")];
       if (!buttons.some((b) => b.dataset.tab === name)) continue;
@@ -1406,7 +1556,12 @@
     $("hint").onclick = hint;
     $("fromCube").onclick = () => loadEditor(cube3.facelets());
     $("editSolved").onclick = () => loadEditor(DATA.solved);
-    $("checkNet").onclick = checkNet;
+    $("checkNet").onclick = () => checkNet();
+    $("scanStart").onclick = startScan;
+    $("scanStop").onclick = stopScan;
+    $("scanShot").onclick = captureFace;
+    $("scanFlip").onclick = () => { scan.facing = scan.facing === "user" ? "environment" : "user"; startScan(); };
+    document.addEventListener("visibilitychange", () => { if (document.hidden) stopScan(); });
     $("applyScramble").onclick = applyScramble;
     $("scrambleText").addEventListener("keydown", (e) => { if (e.key === "Enter") applyScramble(); });
     let saved = null;

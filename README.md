@@ -41,8 +41,8 @@ rubik serve --port 8447            # mở http://127.0.0.1:8447
 ```
 
 Trang web gồm: khối 3D xoay được (nút bấm, bàn phím, hoàn tác), **Giải** (CFOP / hai pha /
-ngắn nhất, phát lại từng bước), **Gợi ý**, **Nhập khối** (tô màu khối thật, báo đúng định
-luật bị vi phạm), **Công thức** (thư viện OLL/PLL có hình) và **Finger trick**: ngón nào làm
+ngắn nhất, phát lại từng bước), **Gợi ý**, **Nhập khối** (quét khối thật bằng camera —
+[Bài 9](docs/09-quet-camera.md) — hoặc tô màu bằng tay, báo đúng định luật bị vi phạm), **Công thức** (thư viện OLL/PLL có hình) và **Finger trick**: ngón nào làm
 nước nào (U D L R F B, M; nước ngược và hai lần), 13 chuỗi hay gặp với ngón cho từng nước, cách
 phối hợp các ngón, và bài luyện tăng tốc (máy đếm nhịp, bấm giờ, nhịp tự tăng khi bạn thấy dễ —
 [Bài 8](docs/08-finger-trick.md)).
@@ -135,6 +135,7 @@ Rubik nên được tái sử dụng cho toàn khối, cho cross và cho từng 
 | [Bài 6 — Một mô hình cho mọi loại khối](docs/06-cac-loai-khoi.md) | đa diện lồi bị cắt bởi mặt phẳng: Pyraminx, Megaminx, Skewb, Square-1, Mirror |
 | [Bài 7 — Bộ giải cho mọi khối](docs/07-bo-giai-moi-khoi.md) | từ hình học sang mô hình viên tự động, quỹ đạo, viên mốc, BFS toàn bộ 2x2, Pyraminx hai giai đoạn, Skewb hai bảng, Mirror qua bộ giải 3x3, Square-1 hai pha và parity, Megaminx và commutator, 4x4 với tâm theo màu và parity, chọn phương pháp cho mọi khối |
 | [Bài 8 — Finger trick](docs/08-finger-trick.md) | ngón nào làm nước nào và vì sao, chuỗi hay gặp (kiểm chứng bằng bậc của công thức), phối hợp ngón tay, luyện theo nhịp và đo TPS |
+| [Bài 9 — Quét khối bằng camera](docs/09-quet-camera.md) | lấy mẫu bằng trung vị, 6 tâm làm bảng màu trong CIELAB, giải mã theo viên bằng thuật toán Hungary và 3 định luật của khối, tự phát hiện mặt cầm xoay |
 
 Ví dụ chạy được: `examples/state_space.py` (không gian trạng thái bùng nổ ra sao),
 `examples/compare_search.py` (BFS vs IDDFS vs IDA*).
