@@ -247,7 +247,10 @@ input[type=text] { flex: 1 1 220px; font-family: ui-monospace, "SF Mono", Menlo,
 .ft-plan summary { cursor: pointer; font-weight: 600; }
 .ft-tempo { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .ft-tempo button { min-width: 44px; font-weight: 700; }
-.ft-bpm { font-size: 24px; font-weight: 700; min-width: 2.4em; text-align: center; font-variant-numeric: tabular-nums; }
+.ft-tempo { flex-wrap: wrap; }
+.ft-bpm { font-size: 22px; font-weight: 700; width: 4.2em; text-align: center; font-variant-numeric: tabular-nums;
+          padding: 6px 4px; }
+.ft-tempo-info { margin: 0 0 10px; font-size: 14px; }
 .ft-now { display: flex; align-items: baseline; gap: 14px; padding: 12px 14px; margin: 10px 0; border-radius: 12px;
           background: var(--paper); min-height: 64px; }
 .ft-now .ft-token { font-size: 34px; }

@@ -64,18 +64,34 @@ Tám nguyên tắc. Quan trọng nhất là ba điều:
 
 Tốc độ đo bằng **TPS**: số nước mỗi giây. Có bốn giai đoạn:
 
-1. **Đúng ngón.** Bắt đầu ở 60 nhịp/phút, tức một nước mỗi giây, và làm đúng mà không nhìn tay.
+1. **Đúng ngón.** Bắt đầu ở 60 nước/phút, tức một nước mỗi giây, và làm đúng mà không nhìn tay.
 2. **Theo nhịp.** Máy đếm nhịp đếm vào 4 tiếng, rồi mỗi tiếng tích là một nước. Tiếng cao đánh
    dấu đầu chuỗi. Bạn làm theo trên khối thật, khối 3D có thể làm theo. Hết lượt, bạn tự chấm:
 
    | Bạn thấy | Nhịp lần sau |
    |---|---|
-   | dư sức | nhanh hơn ~10 % (ít nhất +5), tối đa 300 |
+   | dư sức | nhanh hơn ~10 % (ít nhất +5), tối đa 500 nước/phút (8,3 nước/giây) |
    | theo được nhưng gượng | giữ nguyên, tới khi thấy dễ |
    | rớt nhịp | chậm lại 10 %, không dưới 40 |
 
    Đây là quy tắc **tăng tải từ từ** của việc luyện kỹ năng: luôn tập ở mức vừa quá sức, không
-   tập ở mức làm tay rối. Quy tắc nằm trong `nextBpm`, và test kiểm tra cả các biên (40, 300).
+   tập ở mức làm tay rối. Quy tắc nằm trong `nextBpm`, và test kiểm tra cả các biên (40, 500).
+
+   **Hai cách đếm nhịp.** Tốc độ gõ thẳng vào ô số, hoặc chỉnh bằng nút −/+:
+
+   - **Nước/phút:** mỗi tiếng tích là một nước. Đây là cách học một chuỗi cho đều tay. Nút −/+
+     nhảy 5.
+   - **Chuỗi/phút:** mỗi tiếng tích là *cả chuỗi*, và các nước được chia đều giữa hai tiếng tích
+     (khối 3D làm đúng như vậy). Đây là cách luyện khi chuỗi đã thuộc tay: bạn canh cả chuỗi như
+     một động tác. Đếm vào chỉ 2 tiếng, vì mỗi tiếng đã dài. Nút −/+ nhảy 1.
+
+   Bên dưới, hai cách là cùng một tốc độ: 30 chuỗi/phút của `R U R' U'` = 120 nước/phút. Kỷ lục
+   luôn lưu theo nước/phút, nên đổi đơn vị không làm mất gì.
+
+   Có một cái bẫy nhỏ khi tính theo chuỗi. Với T-perm (14 nước) ở 3 chuỗi/phút = 42 nước/phút,
+   tăng 10 % thành 47 nước/phút, tức 3,4 chuỗi, làm tròn lại thành 3: lần sau chẳng nhanh hơn
+   chút nào. `nextTempo` vì vậy bảo đảm "dư sức" luôn tăng ít nhất 1, và "rớt nhịp" luôn giảm ít
+   nhất 1.
 3. **Bấm giờ.** Làm chuỗi N lần liền (mặc định N = bậc, nên làm đúng thì khối cũng về như cũ),
    rồi bấm (hoặc phím cách) để dừng. App tính TPS và xếp mức: làm quen < 2, đều tay < 4, trôi
    chảy < 6, nhanh < 9, rất nhanh.

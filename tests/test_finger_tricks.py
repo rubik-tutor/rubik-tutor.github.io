@@ -100,7 +100,7 @@ def test_turns_per_second():
 @pytest.mark.parametrize("bpm, verdict, expected", [
     (60, "clean", 66),      # clean and easy: about 10 % faster next time
     (200, "clean", 220),
-    (290, "clean", 300),    # the metronome's top speed
+    (470, "clean", 500),    # the metronome's top speed: 500 moves a minute (8.3 TPS)
     (100, "ok", 100),       # made it, with effort: stay here until it is easy
     (100, "lost", 90),      # fell off the beat: slow down
     (42, "lost", 40),       # never slower than 40
@@ -127,3 +127,57 @@ def test_a_session_updates_the_record_without_changing_the_old_one():
     assert out["old"] == {}
     assert out["a"]["sexy"] == {"bpm": 88, "best": 2.5, "sessions": 1}
     assert out["b"]["sexy"] == {"bpm": 79, "best": 2.5, "sessions": 2}
+
+
+# -- tempo units: a beat per move, or a beat per whole sequence ------------------------------
+def test_tempo_ranges_in_both_units_cover_the_same_move_speeds():
+    out = js("return [F.tempoRange('move', 4), F.tempoRange('seq', 4), F.tempoRange('seq', 14), F.MAX_BPM];")
+    assert out[0] == {"min": 40, "max": 500, "step": 5}
+    assert out[1] == {"min": 10, "max": 125, "step": 1}       # 4-move sequence: 40..500 moves a minute
+    assert out[2] == {"min": 3, "max": 35, "step": 1}         # T-perm, 14 moves: 42..490
+    assert out[3] == 500
+
+
+def test_converting_between_units_keeps_the_speed_and_stays_in_range():
+    out = js("""return [F.movesPerMin(30, 'seq', 4), F.movesPerMin(120, 'move', 4),
+                        F.tempoIn(120, 'seq', 4), F.tempoIn(120, 'move', 4),
+                        F.tempoIn(10, 'seq', 14), F.tempoIn(900, 'move', 4), F.tempoIn(900, 'seq', 4)];""")
+    assert out == [120, 120, 30, 120, 3, 500, 125]
+
+
+def test_a_beat_per_move_clicks_on_every_move_after_four_lead_in_beats():
+    out = js("return F.drillSchedule(120, 'move', 4, 2);")
+    ev = out["events"]
+    assert [e["click"] for e in ev[:4]] == ["lead"] * 4
+    moves = ev[4:]
+    assert [e["t"] for e in moves] == [2000 + 500 * i for i in range(8)]
+    assert [e["k"] for e in moves] == [0, 1, 2, 3, 0, 1, 2, 3]
+    assert [e["rep"] for e in moves] == [1, 1, 1, 1, 2, 2, 2, 2]
+    assert [e["click"] for e in moves] == ["accent", "beat", "beat", "beat"] * 2
+    assert out["end"] == 6000
+
+
+def test_a_beat_per_sequence_clicks_once_and_spreads_the_moves_over_the_beat():
+    # 30 sequences a minute: one click every 2 s, the four moves 0.5 s apart in between
+    # (the same 120 moves a minute as above, but the learner times the whole sequence).
+    out = js("return F.drillSchedule(30, 'seq', 4, 2);")
+    ev = out["events"]
+    assert [(e["t"], e["click"]) for e in ev[:2]] == [(0, "lead"), (2000, "lead")]
+    moves = ev[2:]
+    assert [e["t"] for e in moves] == [4000 + 500 * i for i in range(8)]
+    assert [e["click"] for e in moves] == ["accent", None, None, None] * 2
+    assert [e["k"] for e in moves] == [0, 1, 2, 3, 0, 1, 2, 3]
+    assert out["end"] == 8000
+
+
+@pytest.mark.parametrize("value, unit, n, verdict, expected", [
+    (100, "move", 4, "clean", 110),     # moves a minute: the same rule as nextBpm
+    (30, "seq", 4, "clean", 33),        # 120 -> 132 moves a minute = 33 sequences
+    (3, "seq", 14, "clean", 4),         # 42 -> 47 would round back to 3: at least one step
+    (4, "seq", 14, "lost", 3),
+    (10, "seq", 4, "lost", 10),         # 40 moves a minute is the floor
+    (35, "seq", 14, "clean", 35),       # 490: the ceiling is 500 moves a minute
+    (20, "seq", 4, "ok", 20),
+])
+def test_next_tempo_in_either_unit_always_moves_when_it_should(value, unit, n, verdict, expected):
+    assert js(f"return F.nextTempo({value}, {json.dumps(unit)}, {n}, {json.dumps(verdict)});") == expected

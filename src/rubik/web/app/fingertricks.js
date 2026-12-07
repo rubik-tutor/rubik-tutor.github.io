@@ -148,10 +148,11 @@ const FingerTricks = (() => {
 
   /** The training plan, from the first week to using the tricks in real solves. */
   const PLAN = [
-    ["1. Đúng ngón", "Mỗi nước đơn 20 lần (bấm “Xem” để thấy chiều xoay). Các chuỗi mức 1 ở 60 nhịp/phút " +
+    ["1. Đúng ngón", "Mỗi nước đơn 20 lần (bấm “Xem” để thấy chiều xoay). Các chuỗi mức 1 ở 60 nước/phút " +
       "(1 nước/giây). Mục tiêu: làm đúng mà không nhìn tay."],
     ["2. Theo nhịp", "Chọn chuỗi, bật máy đếm nhịp, làm theo trên khối thật — mỗi tiếng tích một nước. Hết " +
-      "lượt, tự chấm: “dư sức” thì lần sau nhanh hơn 10 %, “gượng” thì giữ, “rớt nhịp” thì chậm lại."],
+      "lượt, tự chấm: “dư sức” thì lần sau nhanh hơn 10 %, “gượng” thì giữ, “rớt nhịp” thì chậm lại. Khi chuỗi " +
+      "đã thuộc tay, đổi sang “Chuỗi/phút”: mỗi tiếng tích là cả chuỗi, để luyện làm chuỗi liền một hơi."],
     ["3. Bấm giờ", "Làm chuỗi nhiều lần liền (mặc định đúng số lần để khối trở về như cũ), đo số nước mỗi giây " +
       "(TPS). Ghi lại kỷ lục, so tuần này với tuần trước."],
     ["4. Đưa vào lúc giải", "Giải chậm mà không dừng (slow solve), dùng đúng các ngón đã luyện. Gặp chỗ phải " +
@@ -180,7 +181,7 @@ const FingerTricks = (() => {
     return Math.round((moves * reps) / (ms / 1000) * 100) / 100;
   }
 
-  const MIN_BPM = 40, MAX_BPM = 300;
+  const MIN_BPM = 40, MAX_BPM = 500;          // moves a minute: 0.67 to 8.3 turns a second
   /**
    * The tempo for the next round. "clean" (easy): about 10 % faster. "ok" (made it,
    * with effort): the same, until it is easy. "lost" (fell off the beat): 10 % slower.
@@ -189,6 +190,58 @@ const FingerTricks = (() => {
     if (verdict === "clean") return Math.min(MAX_BPM, Math.max(bpm + 5, Math.round(bpm * 1.1)));
     if (verdict === "lost") return Math.max(MIN_BPM, Math.round(bpm * 0.9));
     return bpm;
+  }
+
+  /*
+   * Two ways to count the tempo. "move": a click on every move (moves a minute), the
+   * way to learn a sequence evenly. "seq": one click per whole sequence (sequences a
+   * minute), the moves spread evenly in between: the learner times the sequence as a
+   * whole, the way it is executed once it is in the fingers. Both are the same speed
+   * underneath: the record and nextBpm always count moves a minute.
+   */
+  const UNITS = { move: "Nước/phút — mỗi nhịp một nước", seq: "Chuỗi/phút — mỗi nhịp cả chuỗi" };
+  function tempoRange(unit, n) {
+    if (unit !== "seq") return { min: MIN_BPM, max: MAX_BPM, step: 5 };
+    return { min: Math.max(1, Math.ceil(MIN_BPM / n)), max: Math.floor(MAX_BPM / n), step: 1 };
+  }
+  /** Moves a minute of a tempo `value` in `unit`, for an n-move sequence. */
+  function movesPerMin(value, unit, n) { return unit === "seq" ? value * n : value; }
+  /** The tempo in `unit` closest to `mpm` moves a minute, within that unit's range. */
+  function tempoIn(mpm, unit, n) {
+    const r = tempoRange(unit, n), v = Math.round(unit === "seq" ? mpm / n : mpm);
+    return Math.min(r.max, Math.max(r.min, v));
+  }
+  /**
+   * The next round's tempo in the learner's unit. Counted in sequences a minute, 10 %
+   * can round back to the same number (3 T-perms a minute: 42 -> 47 moves = 3.4), so a
+   * "clean" round always gains at least one step and a "lost" one loses one.
+   */
+  function nextTempo(value, unit, n, verdict) {
+    if (unit !== "seq") return nextBpm(value, verdict);
+    const r = tempoRange(unit, n);
+    let next = tempoIn(nextBpm(value * n, verdict), unit, n);
+    if (verdict === "clean" && next <= value) next = Math.min(r.max, value + 1);
+    if (verdict === "lost" && next >= value) next = Math.max(r.min, value - 1);
+    return next;
+  }
+
+  /**
+   * The timeline of a drill: `reps` runs of an n-move sequence at `value` in `unit`.
+   * events: {t (ms from the start), click ("lead" | "accent" | "beat" | null), k (move
+   * index, -1 for a lead-in beat), rep (1-based)}; end: when the last beat is over.
+   * The lead-in is 4 beats, or 2 when a beat is a whole sequence (they are long).
+   */
+  function drillSchedule(value, unit, n, reps) {
+    const gap = 60000 / value, seq = unit === "seq", lead = seq ? 2 : 4;
+    const events = [];
+    for (let i = 0; i < lead; i++) events.push({ t: Math.round(i * gap), click: "lead", k: -1, rep: 0 });
+    for (let r = 0; r < reps; r++) {
+      for (let k = 0; k < n; k++) {
+        const beat = seq ? lead + r + k / n : lead + r * n + k;
+        events.push({ t: Math.round(beat * gap), click: k === 0 ? "accent" : seq ? null : "beat", k, rep: r + 1 });
+      }
+    }
+    return { events, end: Math.round((lead + (seq ? reps : reps * n)) * gap) };
   }
 
   /** The level of a speed in turns per second. */
@@ -208,7 +261,8 @@ const FingerTricks = (() => {
   }
 
   return { FINGERS, MOVES, SEQUENCES, LEVELS, COORDINATION, PLAN, MIN_BPM, MAX_BPM,
-           tokens, fingering, beatTimes, tps, nextBpm, levelOf, recordSession };
+           UNITS, tokens, fingering, beatTimes, tps, nextBpm, levelOf, recordSession,
+           tempoRange, movesPerMin, tempoIn, nextTempo, drillSchedule };
 })();
 
 if (typeof module !== "undefined") module.exports = FingerTricks;

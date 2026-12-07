@@ -717,7 +717,41 @@
 
   // the trainer
   const currentSeq = () => FT.SEQUENCES.find((s) => s.id === trainSeq);
-  const tempoOf = (seq) => (fingerRecord[seq.id] && fingerRecord[seq.id].bpm) || 60;
+  const tempoOf = (seq) => (fingerRecord[seq.id] && fingerRecord[seq.id].bpm) || 60;   // moves a minute
+  /*
+   * The tempo box: a unit (a beat per move, or per whole sequence), a number the learner
+   * can type, and −/+ buttons. The record always keeps moves a minute; the box shows
+   * them in the chosen unit, with the other units underneath.
+   */
+  const UNIT_KEY = "rubik-tutor.fingerUnit";
+  let fingerUnit = "move";
+  try { fingerUnit = localStorage.getItem(UNIT_KEY) === "seq" ? "seq" : "move"; } catch (e) { /* default */ }
+  const seqLength = () => FT.tokens(currentSeq().alg).length;
+  /** The tempo in the box, put back in range: {value, mpm}. */
+  function readTempo() {
+    const input = $("ftBpm"), n = seqLength(), r = FT.tempoRange(fingerUnit, n);
+    const value = Math.min(r.max, Math.max(r.min, Math.round(+input.value || 0) || r.min));
+    return { value, mpm: FT.movesPerMin(value, fingerUnit, n) };
+  }
+  function showTempo(mpm) {
+    const input = $("ftBpm");
+    if (!input) return;
+    const n = seqLength(), r = FT.tempoRange(fingerUnit, n);
+    Object.assign(input, { min: r.min, max: r.max, step: r.step, value: FT.tempoIn(mpm, fingerUnit, n) });
+    showTempoInfo();
+  }
+  function showTempoInfo() {
+    const info = $("ftTempoInfo");
+    if (!info) return;
+    const n = seqLength(), { mpm } = readTempo();
+    info.textContent = `= ${mpm} nước/phút · ${(mpm / 60).toFixed(2)} nước/giây · ${(mpm / n).toFixed(1)} chuỗi/phút` +
+                       ` (chuỗi ${n} nước) · tối đa ${FT.MAX_BPM} nước/phút`;
+  }
+  /** "33 chuỗi/phút (132 nước/phút)" or "132 nước/phút", in the learner's unit. */
+  function tempoText(mpm) {
+    if (fingerUnit !== "seq") return `${mpm} nước/phút`;
+    return `${FT.tempoIn(mpm, "seq", seqLength())} chuỗi/phút (${mpm} nước/phút)`;
+  }
   function fingerTrainer() {
     const seq = currentSeq();
     const plan = el("details", "ft-plan");
@@ -739,14 +773,37 @@
     seqLabel.appendChild(pick);
 
     const tempo = el("div", "ft-tempo");
+    const unit = el("select");
+    unit.id = "ftUnit";
+    unit.setAttribute("aria-label", "Đơn vị nhịp");
+    for (const [id, label] of Object.entries(FT.UNITS)) unit.appendChild(Object.assign(el("option", "", label), { value: id }));
+    unit.value = fingerUnit;
     const slower = el("button", "", "−"), faster = el("button", "", "+");
-    const bpm = el("span", "ft-bpm", String(tempoOf(seq)));
-    bpm.id = "ftBpm";
-    const setBpm = (v) => { bpm.textContent = String(Math.min(FT.MAX_BPM, Math.max(FT.MIN_BPM, v))); };
-    slower.onclick = () => setBpm(+bpm.textContent - 5);
-    faster.onclick = () => setBpm(+bpm.textContent + 5);
+    const bpm = el("input", "ft-bpm");
+    Object.assign(bpm, { type: "number", id: "ftBpm", inputMode: "numeric" });
+    bpm.setAttribute("aria-label", "Tốc độ");
+    const step = (sign) => {
+      const r = FT.tempoRange(fingerUnit, seqLength()), { value } = readTempo();
+      // From an off-grid number (typed 123), the first step lands on the grid (125 / 120).
+      const next = sign > 0 ? Math.floor(value / r.step) * r.step + r.step : Math.ceil(value / r.step) * r.step - r.step;
+      bpm.value = Math.min(r.max, Math.max(r.min, next));
+      showTempoInfo();
+    };
+    slower.onclick = () => step(-1);
+    faster.onclick = () => step(+1);
     slower.title = "Chậm hơn"; faster.title = "Nhanh hơn";
-    tempo.append(el("span", "muted", "Nhịp/phút"), slower, bpm, faster);
+    bpm.oninput = showTempoInfo;
+    bpm.onchange = () => { bpm.value = readTempo().value; showTempoInfo(); };     // typed out of range: clamp
+    bpm.onkeydown = (e) => { if (e.key === "Enter") bpm.blur(); };
+    unit.onchange = () => {
+      const { mpm } = readTempo();
+      fingerUnit = unit.value;
+      try { localStorage.setItem(UNIT_KEY, fingerUnit); } catch (e) { /* not saved */ }
+      showTempo(mpm);
+    };
+    tempo.append(unit, slower, bpm, faster);
+    const tempoInfo = el("p", "muted ft-tempo-info");
+    tempoInfo.id = "ftTempoInfo";
 
     const reps = el("input");
     Object.assign(reps, { type: "number", min: 1, max: 30, value: seq.order, id: "ftReps" });
@@ -775,22 +832,25 @@
     result.id = "ftResult";
     const record = el("p", "muted");
     record.id = "ftRecord";
-    const box = [plan, form, tempo, fingeringRow(seq, "ft-"), now, buttons, result, record];
-    setTimeout(showRecord);
+    const box = [plan, form, tempo, tempoInfo, fingeringRow(seq, "ft-"), now, buttons, result, record];
+    setTimeout(() => { showTempo(tempoOf(seq)); showRecord(); });
     return box;
   }
   function showRecord() {
     const seq = currentSeq(), r = fingerRecord[seq.id], out = $("ftRecord");
     if (!out) return;
-    if (!r) { out.textContent = "Chưa có lượt luyện nào cho chuỗi này. Bắt đầu ở 60 nhịp/phút: một nước mỗi giây."; return; }
+    if (!r) { out.textContent = "Chưa có lượt luyện nào cho chuỗi này. Bắt đầu ở 60 nước/phút: một nước mỗi giây."; return; }
     const lv = FT.levelOf(r.best);
-    out.textContent = `Kỷ lục ${r.best} nước/giây — mức “${lv.name}”: ${lv.goal} · Nhịp lần tới: ${r.bpm} · ${r.sessions} lượt đã luyện.`;
+    out.textContent = `Kỷ lục ${r.best} nước/giây — mức “${lv.name}”: ${lv.goal} · Lần tới: ${tempoText(r.bpm)} · ${r.sessions} lượt đã luyện.`;
   }
-  function saveRound(result) {
-    const seq = currentSeq();
+  /** Save a round; `value` is the tempo in the learner's unit (the next one is set from it). */
+  function saveRound(result, value) {
+    const seq = currentSeq(), n = seqLength();
     fingerRecord = FT.recordSession(fingerRecord, seq.id, result);
+    const next = FT.movesPerMin(FT.nextTempo(value, fingerUnit, n, result.verdict), fingerUnit, n);
+    fingerRecord = { ...fingerRecord, [seq.id]: { ...fingerRecord[seq.id], bpm: next } };
     try { localStorage.setItem(FINGER_KEY, JSON.stringify(fingerRecord)); } catch (e) { /* not saved */ }
-    if ($("ftBpm")) $("ftBpm").textContent = String(fingerRecord[seq.id].bpm);
+    showTempo(next);
     showRecord();
   }
   /** A metronome click at audio time `when`: high for a sequence's first move, low for the count-in. */
@@ -816,27 +876,27 @@
   function startDrill() {
     stopWatch(false);
     const seq = currentSeq(), steps = FT.fingering(seq);
-    const bpm = +$("ftBpm").textContent, reps = Math.max(1, Math.min(30, +$("ftReps").value || seq.order));
-    const lead = 4, total = lead + steps.length * reps;
-    const times = FT.beatTimes(bpm, total), gap = 60000 / bpm;
+    const { value, mpm } = readTempo(), unit = fingerUnit;
+    $("ftBpm").value = value;
+    const reps = Math.max(1, Math.min(30, +$("ftReps").value || seq.order));
+    const plan = FT.drillSchedule(value, unit, steps.length, reps);
+    const lead = plan.events.filter((e) => e.k < 0).length;
     const ctx = audioContext();
     const t0 = performance.now() + 200, a0 = ctx ? ctx.currentTime + 0.2 : 0;
     const follow = $("ftFollow").checked;
     drill = { timers: [], nodes: [] };
     $("ftGo").textContent = "■ Dừng";
     $("ftResult").replaceChildren();
-    times.forEach((t, i) => {
-      const k = (i - lead) % steps.length;
-      if (ctx) drill.nodes.push(click(ctx, a0 + t / 1000, i < lead ? "lead" : k === 0 ? "accent" : "beat"));
+    plan.events.forEach(({ t, click: kind, k, rep }, i) => {
+      if (ctx && kind) drill.nodes.push(click(ctx, a0 + t / 1000, kind));
       drill.timers.push(setTimeout(() => {
-        if (i < lead) { setNow(String(lead - i), "Chuẩn bị…"); return; }
-        const rep = Math.floor((i - lead) / steps.length) + 1;
+        if (k < 0) { setNow(String(lead - i), "Chuẩn bị…"); return; }
         highlight(k);
         setNow(steps[k].move, `${steps[k].label} · lượt ${rep}/${reps}`);
         if (follow) showOnCube([steps[k].move]);
       }, t0 + t - performance.now()));
     });
-    drill.timers.push(setTimeout(() => finishDrill(seq, bpm), t0 + times[total - 1] + gap - performance.now()));
+    drill.timers.push(setTimeout(() => finishDrill(seq, mpm, value), t0 + plan.end - performance.now()));
   }
   function stopDrill() {
     if (!drill) return;
@@ -846,20 +906,20 @@
     if ($("ftGo")) $("ftGo").textContent = "▶ Theo nhịp";
     highlight(-1);
   }
-  function finishDrill(seq, bpm) {
+  function finishDrill(seq, bpm, value) {
     stopDrill();
     setNow("✓", "Hết lượt. Bạn theo nhịp thế nào?");
     const box = el("div", "notice");
-    box.appendChild(el("div", "", `${bpm} nhịp/phút = ${(bpm / 60).toFixed(2)} nước/giây.`));
+    box.appendChild(el("div", "", `${tempoText(bpm)} = ${(bpm / 60).toFixed(2)} nước/giây.`));
     const choices = el("div", "choices");
     for (const [verdict, label] of [["clean", "Dư sức — nhanh hơn"], ["ok", "Theo được, hơi gượng"], ["lost", "Bị rớt nhịp"]]) {
       const b = el("button", verdict === "clean" ? "primary" : "", label);
       b.onclick = () => {
-        saveRound({ bpm, verdict, tps: verdict === "lost" ? 0 : bpm / 60 });
-        const next = fingerRecord[seq.id].bpm;
-        notice($("ftResult"), verdict === "clean" ? `Tốt! Lần tới: ${next} nhịp/phút.`
-                            : verdict === "ok" ? `Giữ ${next} nhịp/phút tới khi thấy dễ.`
-                            : `Chậm lại một chút: ${next} nhịp/phút. Đều tay quan trọng hơn nhanh.`, verdict === "lost" ? "" : "good");
+        saveRound({ bpm, verdict, tps: verdict === "lost" ? 0 : Math.round(bpm / 60 * 100) / 100 }, value);
+        const next = tempoText(fingerRecord[seq.id].bpm);
+        notice($("ftResult"), verdict === "clean" ? `Tốt! Lần tới: ${next}.`
+                            : verdict === "ok" ? `Giữ ${next} tới khi thấy dễ.`
+                            : `Chậm lại một chút: ${next}. Đều tay quan trọng hơn nhanh.`, verdict === "lost" ? "" : "good");
       };
       choices.appendChild(b);
     }
@@ -884,7 +944,8 @@
     const seq = currentSeq(), reps = Math.max(1, +$("ftReps").value || seq.order);
     const n = FT.tokens(seq.alg).length, speed = FT.tps(n, reps, ms), lv = FT.levelOf(speed);
     setNow((ms / 1000).toFixed(2) + " s", `${n * reps} nước`);
-    saveRound({ bpm: +$("ftBpm").textContent, verdict: "ok", tps: speed });
+    const tempo = readTempo();
+    saveRound({ bpm: tempo.mpm, verdict: "ok", tps: speed }, tempo.value);
     notice($("ftResult"), `${speed} nước/giây — mức “${lv.name}”. ${lv.goal}`, "good");
   }
 
