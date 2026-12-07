@@ -118,8 +118,33 @@ nước U làm tâm U tự xoay tại chỗ, nhưng bộ khung sáu tâm không 
 `Q·F = (0,0,1)`. Test `"U U U"` giữ đúng điều này: sau ba nước U, khối ảo phải khớp với khối
 Python mà không cần xoay cả khối.
 
-Test chậm (`-m slow`) giải Mirror đã xáo (kể cả sau `x M y'`) bằng bộ giải hai pha của Python,
-dịch nước về, áp lên Mirror và kiểm tra `isSolved()`.
+**Tâm cũng có hướng — một lỗi thật.** Bản đầu tiên coi tâm xoay hướng nào cũng được, vì 54
+ô màu ảo không thấy tâm xoay, và `isSolved()` khi đó chỉ kiểm tra "mọi mặt đều phẳng". Một người
+dùng chụp màn hình: chip báo "đã giải xong" mà khối vẫn hở. Lý do là tâm Mirror là một khối hộp
+**lệch khỏi trục xoay**. Bị xoay ¼ hay ½ vòng một mình, nó vẫn nằm trên mặt phẳng cũ (mặt vẫn
+"phẳng") nhưng chờm sang viên bên cạnh và để lộ chỗ hở. Mirror vì vậy giống một **supercube**
+(3x3 dán hình), không giống 3x3 thường. Sửa hai chỗ:
+
+1. `isSolved()`: với khối có cờ `solvedByPose`, khối chỉ được coi là đã giải khi **mọi viên
+   cùng một phép quay** (cả khối cầm theo hướng nào cũng được, ngoài ra không gì khác).
+2. Thêm một bước cuối: **xoay tâm về đúng hướng**. Khi chỉ dùng nước xoay mặt ngoài, tâm không
+   đổi chỗ, và độ xoay của tâm X đúng bằng tổng số ¼ vòng của mặt X (mod 4). Các công thức chỉ
+   đụng tới tâm:
+   - `(X A B X2 A' B')×2`: tâm X xoay nửa vòng (12 nước; A, B là một trục vuông góc với X);
+   - `(T)×k`: một chuỗi ngắn T lặp lại cho tới khi mọi viên trở về (k là **bậc** của T). Độ
+     xoay của các tâm khi đó là k × số lần xoay mỗi mặt trong T, ví dụ `(U R U' F)×7` xoay ¼
+     vòng hai tâm R và F. Máy tìm các T này bằng cách duyệt mọi chuỗi tới 5 nước, tính bậc
+     của chúng, rồi giữ lại chuỗi có tổng độ dài ≤ 28.
+
+   Các công thức cộng dồn và giao hoán với nhau, vì mỗi công thức giữ nguyên mọi viên khác. Vì
+   vậy chỉ cần một bảng: chạy Dijkstra một lần từ "không xoay" qua cả 4⁶ = 4096 trạng thái của
+   6 tâm (hàng đợi theo xô, chi phí = số nước). Khi tổng độ xoay là số chẵn (luôn đúng sau khi
+   giải xong phần 3x3), mọi trạng thái đều tới được. Bước này trung bình 53 nước, tối đa 82.
+
+Test kiểm tra từng công thức trên mô hình (chỉ tâm đổi, đúng độ xoay ghi kèm) và kiểm tra
+`centreFix` trên các trạng thái tâm ngẫu nhiên. Test chậm (`-m slow`) giải Mirror đã xáo (kể
+cả sau `x M y'`, `E S2 R`) bằng bộ giải hai pha của Python, thêm bước xoay tâm, áp lên Mirror
+và kiểm tra `isSolved()` theo nghĩa chặt.
 
 ## 9. Square-1 — khi chính các ô cũng thay đổi
 

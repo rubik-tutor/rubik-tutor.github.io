@@ -228,7 +228,7 @@ const Puzzles = (() => {
     const pieces = T.cutPieces(solid, slabCuts(s.map((a) => [a[1], a[2]]))).map((p) => ({
       ...p, center: p.center.map((v, axis) => (v < s[axis][1] ? -1 : v > s[axis][2] ? 1 : 0)),
     }));
-    return new Puzzle({ pieces, moves: threeByThreeMoves(), notation: "cube", shapeShifts: true });
+    return new Puzzle({ pieces, moves: threeByThreeMoves(), notation: "cube", shapeShifts: true, solvedByPose: true });
   }
 
   // -- scrambles -------------------------------------------------------------------------
@@ -318,12 +318,14 @@ const Puzzles = (() => {
       scramble: (p, rand) => randomMoves(p, ["U", "R", "F", "D", "L", "B"], 20, rand),
       intro: "Cơ chế y hệt 3x3, nhưng mọi viên cùng một màu, và mỗi lớp dày mỏng khác nhau. Xáo lên, khối biến " +
              "thành một hình kỳ dị: bạn giải bằng hình dạng thay vì màu.",
-      facts: ["Tâm cũng xoay tại chỗ, nhưng chỉ làm mặt lệch rất ít: ứng dụng (và bộ giải) coi khối đã giải khi " +
-              "mọi mặt đều phẳng, tâm xoay hướng nào cũng được.",
+      facts: ["Tâm cũng có hướng: mỗi tâm là một khối hộp lệch khỏi trục xoay, nên tâm bị xoay ¼ hay ½ vòng một " +
+              "mình sẽ để lộ chỗ hở và chờm sang viên bên cạnh, dù mọi mặt vẫn phẳng. Khối chỉ xong khi cả 6 tâm " +
+              "cũng đúng hướng — như một “supercube”.",
               "Trong mô hình, “tâm” của mỗi viên là vị trí của nó trong cơ chế 3x3, không phải giữa khối hộp của nó — " +
               "vì vậy cùng một bộ nước xoay với 3x3."],
       method: "Giải như 3x3 (ví dụ CFOP), nhận ra từng viên bằng độ dày của nó. Mặt nào phẳng hoàn toàn là mặt đã xong. " +
-              "Nút “Giải” làm đúng như vậy: gán cho mỗi viên màu của ô nhà nó trên 3x3, rồi dùng bộ giải hai pha của 3x3.",
+              "Nút “Giải” làm đúng như vậy: gán cho mỗi viên màu của ô nhà nó trên 3x3, dùng bộ giải hai pha của 3x3, " +
+              "rồi xoay các tâm về đúng hướng bằng các công thức chỉ đụng tới tâm.",
       notation: [CUBE_NOTE, "M E S: lớp giữa (theo chiều L, D, F)."] },
     { id: "megaminx", label: "Megaminx", name: "Megaminx", build: megaminx,
       pad: prime(["U", "F", "R", "L", "BR", "BL"]), more: [...prime(["DR", "DL", "DBR", "DBL", "B", "D"]), "R++", "R--", "D++", "D--"],

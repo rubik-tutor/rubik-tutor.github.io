@@ -318,8 +318,17 @@ const Twisty = (() => {
      * faces (a Square-1 out of shape, or a Mirror cube, has more), each of one colour
      * and at one distance from the centre (a Mirror cube's faces are flat only when
      * solved). Any orientation counts: a 2x2 has no fixed centre to say which is "up".
+     *
+     * Flat faces are not enough when a piece can turn in place and still lie flat but
+     * not fill its place: a Mirror cube's centre is an off-centre box, and turned on its
+     * own it leaves a gap. Such a puzzle (`solvedByPose`) is solved only when every
+     * piece is turned the same way — the whole puzzle held some way, nothing else.
      */
     isSolved() {
+      if (this.def.solvedByPose) {
+        const r0 = this.rot[0];
+        return this.rot.every((r) => r.every((row, i) => row.every((v, j) => Math.abs(v - r0[i][j]) < 1e-6)));
+      }
       const groups = groupStickers(this.stickers());
       if (groups.size !== this.faceCount) return false;
       for (const g of groups.values()) {

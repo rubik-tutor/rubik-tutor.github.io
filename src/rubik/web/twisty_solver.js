@@ -1205,7 +1205,20 @@ const TwistySolver = (() => {
    * and the 3x3 solver (Kociemba's two-phase, in the engine's worker) solves it. The
    * frame comes from the *positions* of two centres, U and F, not from the U centre's
    * rotation: a U turn spins that centre while the frame of the six centres stays put.
-   * (A centre's spin is not seen by the 54 facelets, nor by Twisty's isSolved.)
+   *
+   * The 54 facelets do not see a centre's spin, but a Mirror cube does: its centres are
+   * off-centre boxes, and one turned on its own leaves a gap. So a last stage turns the
+   * centres home, as on a "supercube" (a 3x3 with pictures on its stickers). With outer
+   * turns only a centre never moves, and its spin is the sum of its face's turns, mod 4.
+   * Algorithms that touch nothing but centres:
+   *   (X A B X2 A' B')×2 — X's centre half a turn, 12 moves (A, B: one axis across X);
+   *   (T)×k              — a short T repeated until every piece is back (k = the order
+   *                        of T: 6, 7 or 9): the spins add up to k × the turns of each
+   *                        face in T — e.g. (U R U' F)×7 turns the R and F centres a
+   *                        quarter each, (U R L D)×6 four centres half a turn.
+   * The second kind was found by the machine: every T of up to five moves, its order k
+   * and the spins of T^k (scratch search, kept here as data, checked by the tests).
+   * Dijkstra over the 4⁶ = 4096 spin states picks the shortest combination.
    */
   const ENGINES = { mirror: "cube3", sq1: "twisty", megaminx: "twisty", "444": "twisty" };
   let cube3Shadow = null;
@@ -1220,6 +1233,122 @@ const TwistySolver = (() => {
     const Q = [cross(up, front), up, front];   // rows: Q·up = (0,1,0), Q·front = (0,0,1)
     puzzle.pieces.forEach((p, i) => { shadow.rot[index.get(keyOf(p.center))] = matMul(Q, puzzle.rot[i]); });
     return { facelets: P.cubeFacelets(shadow, 3), frame: Q };
+  }
+
+  const CENTRE_FACES = ["U", "R", "F", "D", "L", "B"];
+  const CENTRE_ACROSS = { U: "RL", D: "RL", F: "UD", B: "UD", R: "FB", L: "FB" };
+  const CENTRE_POWERS = [            // "T|k": T repeated k times
+    "U R U' B'|6", "U R L D|6", "U R B' R'|6", "U R' F' R|6", "U R2 F2 D|6", "U F U' R'|6", "U F R' F'|6",
+    "U F B D|6", "U F' L' F|6", "U L U' F'|6", "U B U' L'|6", "U2 R L F2|6", "U2 R2 F B|6", "R F R' D'|6",
+    "R F D' F'|6", "R F B L|6", "R D R' B'|6", "F L F' D'|6", "U R F2|9", "U R2 F|9", "U F L2|9",
+    "U F2 L|9", "U L B2|9", "U L2 B|9", "U B R2|9", "U B2 R|9", "U' R' B2|9", "U' R2 B'|9",
+    "U' F' R2|9", "U' F2 R'|9", "U' L' F2|9", "U' L2 F'|9", "U' B' L2|9", "U' B2 L'|9", "U2 R F|9",
+    "U2 R' B'|9", "U2 F L|9", "U2 F' R'|9", "U2 L B|9", "U2 L' F'|9", "U2 B R|9", "U2 B' L'|9",
+    "R D F2|9", "R D2 F|9", "R B D2|9", "R B2 D|9", "R' F' D2|9", "R' F2 D'|9", "R' D' B2|9",
+    "R' D2 B'|9", "R2 F' D'|9", "R2 D F|9", "R2 D' B'|9", "R2 B D|9", "F D L2|9", "F D2 L|9",
+    "F' L' D2|9", "F' L2 D'|9", "F2 D L|9", "F2 L' D'|9", "D B L2|9", "D B2 L|9", "D' L' B2|9",
+    "D' L2 B'|9", "D2 L' B'|9", "D2 B L|9", "U R U' F|7", "U R U' F'|7", "U R F R'|7", "U R F' R'|7",
+    "U R' U' F|7", "U R' U' F'|7", "U R' B R|7", "U R' B' R|7", "U F U' L|7", "U F U' L'|7", "U F L F'|7",
+    "U F L' F'|7", "U F' U' L|7", "U F' U' L'|7", "U F' R F|7", "U F' R' F|7", "U L U' B|7", "U L U' B'|7",
+    "U L' U' B|7", "U L' U' B'|7", "U B U' R|7", "U B U' R'|7", "U B' U' R|7", "U B' U' R'|7", "U' R F R'|7",
+    "U' R F' R'|7", "U' R' B R|7", "U' R' B' R|7", "U' F L F'|7", "U' F L' F'|7", "U' F' R F|7", "U' F' R' F|7",
+    "R F' D F|7", "R F' D' F|7", "R D R' F|7", "R D R' F'|7", "R D' R' F|7", "R D' R' F'|7", "R B R' D|7",
+    "R B R' D'|7", "R B' R' D|7", "R B' R' D'|7", "R' F' D F|7", "R' F' D' F|7", "F D F' L|7", "F D F' L'|7",
+    "F D' F' L|7", "F D' F' L'|7",
+  ];
+  /** Spins (quarter turns, by CENTRE_FACES) that outer moves give the centres. */
+  const spinsOf = (moves) => {
+    const v = [0, 0, 0, 0, 0, 0];
+    for (const t of moves) {
+      const { name, amount } = T.parseToken(t, Object.fromEntries(CENTRE_FACES.map((f) => [f, { order: 4 }])));
+      v[CENTRE_FACES.indexOf(name)] = (((v[CENTRE_FACES.indexOf(name)] + amount) % 4) + 4) % 4;
+    }
+    return v;
+  };
+  let CENTRE_ALGS = null;
+  /** The centre-only algorithms: {moves, spins}. */
+  function mirrorCentreAlgs() {
+    if (CENTRE_ALGS) return CENTRE_ALGS;
+    const half = CENTRE_FACES.map((x) => {
+      const [a, b] = CENTRE_ACROSS[x], once = [x, a, b, x + "2", a + "'", b + "'"];
+      return [...once, ...once];
+    });
+    const powers = CENTRE_POWERS.map((e) => { const [t, k] = e.split("|"); return Array.from({ length: +k }, () => t.split(" ")).flat(); });
+    CENTRE_ALGS = [...half, ...powers].map((moves) => ({ moves, spins: spinsOf(moves) }));
+    return CENTRE_ALGS;
+  }
+  /** Spins of the six centres (quarter turns, by CENTRE_FACES) of a 3x3-like puzzle in frame Q. */
+  function centreSpins(puzzle, Q) {
+    const centres = puzzle.pieces.map((p, i) => i).filter((i) => puzzle.pieces[i].center.filter((x) => Math.abs(x) > 1e-6).length === 1);
+    return CENTRE_FACES.map((f) => {
+      const { move } = puzzle.parse(f);
+      const i = centres.find((k) => dot(matVec(matMul(Q, puzzle.rot[k]), puzzle.pieces[k].center), move.axis) > 1e-6);
+      const R = matMul(Q, puzzle.rot[i]);
+      for (let q = 0; q < 4; q++) {
+        const M = puzzle.turnMatrix(move, q);
+        if (M.every((row, r) => row.every((v, c) => Math.abs(v - R[r][c]) < 1e-6))) return q;
+      }
+      throw new Error("tâm " + f + " không nằm đúng mặt");
+    });
+  }
+  /**
+   * The shortest combination of centre algorithms undoing `spins`. Spins add up and the
+   * algorithms commute (each leaves every other piece home), so one table serves every
+   * case: Dijkstra once from "no spin" over all 4⁶ states, with a bucket queue (costs
+   * are move counts); undoing `spins` is reaching −spins.
+   */
+  let CENTRE_TABLE = null;
+  function centreTable() {
+    if (CENTRE_TABLE) return CENTRE_TABLE;
+    const algs = mirrorCentreAlgs().flatMap((a) => [a, { moves: [...a.moves].reverse().map((t) => (t.endsWith("2") ? t : invToken(t))),
+                                                         spins: a.spins.map((q) => (4 - q) % 4) }]);
+    const steps = algs.map((a) => a.spins.reduce((x, q) => x * 4 + q, 0));
+    const add = (c, d) => { let out = 0; for (let k = 5, m = 1024; k >= 0; k--, m /= 4) out += ((Math.floor(c / m) % 4 + Math.floor(d / m) % 4) % 4) * m; return out; };
+    const dist = new Int32Array(4096).fill(-1), via = new Int16Array(4096).fill(-1), prev = new Int16Array(4096);
+    const buckets = [[0]];
+    const tentative = new Int32Array(4096).fill(1 << 30);
+    tentative[0] = 0;
+    for (let d = 0; d < buckets.length; d++) {
+      for (const c of buckets[d] || []) {
+        if (dist[c] >= 0 || tentative[c] !== d) continue;
+        dist[c] = d;
+        algs.forEach((a, k) => {
+          const w = add(c, steps[k]), dw = d + a.moves.length;
+          if (dist[w] < 0 && dw < tentative[w]) { tentative[w] = dw; via[w] = k; prev[w] = c; (buckets[dw] = buckets[dw] || []).push(w); }
+        });
+      }
+    }
+    CENTRE_TABLE = { algs, dist, via, prev };
+    return CENTRE_TABLE;
+  }
+  function centreFix(spins) {
+    const { algs, dist, via, prev } = centreTable();
+    let c = spins.reduce((x, q) => x * 4 + (4 - q) % 4, 0);
+    if (dist[c] < 0) throw new Error("không xoay được tâm về đúng hướng");
+    const out = [];
+    for (; c !== 0; c = prev[c]) {
+      for (const t of algs[via[c]].moves) {          // R' then R cancels where two algorithms meet
+        const last = out[out.length - 1];
+        if (last && last[0] === t[0]) {
+          out.pop();
+          const q = ((spinsOf([last])[CENTRE_FACES.indexOf(t[0])] + spinsOf([t])[CENTRE_FACES.indexOf(t[0])]) % 4);
+          if (q) out.push(t[0] + ["", "", "2", "'"][q]);
+        } else out.push(t);
+      }
+    }
+    return out;
+  }
+  const invToken = (t) => (t.endsWith("'") ? t.slice(0, -1) : t + "'");
+  /**
+   * Moves (as the puzzle is held) that turn a Mirror cube's centres home after `moves`
+   * (a 3x3 solution already turned to the player's frame); Q: cube3View's frame.
+   */
+  function mirrorCentres(puzzle, moves, Q) {
+    const p = P.mirror();
+    p.rot = puzzle.rot.slice();
+    moves.forEach((t) => p.apply(t));
+    const spins = centreSpins(p, Q);
+    return fromCube3(puzzle, centreFix(spins), Q);
   }
 
   /** 3x3 moves found for cube3View(puzzle), as moves of `puzzle` held as it is. */
@@ -1292,7 +1421,8 @@ const TwistySolver = (() => {
   }
 
   return { pieceModel, readState, solvedState, move, orbits, rank, unrank, solve, canSolve, engineOf, distanceCounts,
-           countPositions, setup, cube3View, fromCube3, toPlayerFrame, square1, megaminx, cube4 };
+           countPositions, setup, cube3View, fromCube3, toPlayerFrame, square1, megaminx, cube4,
+           mirrorCentreAlgs, centreSpins, centreFix, mirrorCentres };
 })();
 
 if (typeof module !== "undefined") module.exports = TwistySolver;

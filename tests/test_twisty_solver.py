@@ -190,14 +190,61 @@ def test_mirror_reads_as_a_3x3_in_the_frame_of_its_centres(moves):
     assert out == held_standard(tokens)
 
 
+def test_a_mirror_with_a_centre_turned_on_its_own_is_not_solved():
+    # A Mirror centre is an off-centre box: turned a quarter or a half on its own, it
+    # leaves a gap and overlaps its neighbours, though every face is still flat.
+    out = js("""
+        const half = "U R L U2 R' L' U R L U2 R' L'".split(" "), p = P.mirror(), q = P.mirror();
+        half.forEach(t => p.apply(t));
+        ['x', "y'", 'z2'].forEach(t => q.apply(t));            // the whole cube turned: still solved
+        return [p.isSolved(), q.isSolved()];
+    """)
+    assert out == [False, True]
+
+
+def test_mirror_centre_algorithms_turn_only_centres_and_by_the_stated_amounts():
+    out = js("""
+        const res = [];
+        for (const a of S.mirrorCentreAlgs()) {
+            const p = P.cube(3);
+            a.moves.forEach(t => p.apply(t));
+            const spins = S.centreSpins(p, [[1, 0, 0], [0, 1, 0], [0, 0, 1]]);
+            const others = p.pieces.every((pc, i) => pc.faces.filter(f => f.color).length === 1 ||
+                p.rot[i].every((row, r) => row.every((v, c) => Math.abs(v - (r === c ? 1 : 0)) < 1e-9)));
+            res.push([others, spins.join() === a.spins.join(), a.spins.some(Boolean)]);
+        }
+        return res;
+    """)
+    assert len(out) >= 6 + 48
+    assert all(r == [True, True, True] for r in out)
+
+
+def test_any_centre_spins_are_fixed_by_the_shortest_combination():
+    out = js("""
+        const res = [];
+        for (let k = 0; k < 40; k++) {
+            const spins = Array.from({length: 6}, () => Math.floor(rand() * 4));
+            if (spins.reduce((a, b) => a + b) % 2) spins[0] = (spins[0] + 1) % 4;   // reachable: even total
+            const fix = S.centreFix(spins), p = P.cube(3);
+            fix.forEach(t => p.apply(t));
+            const after = S.centreSpins(p, [[1, 0, 0], [0, 1, 0], [0, 0, 1]]);
+            res.push([after.every((q, i) => (q + spins[i]) % 4 === 0), fix.length]);
+        }
+        return res;
+    """)
+    assert all(ok for ok, _ in out)
+    assert max(n for _, n in out) <= 150
+
+
 @pytest.mark.slow
-def test_mirror_is_solved_by_the_two_phase_solver():
+def test_mirror_is_solved_by_the_two_phase_solver_then_its_centres_turned_home():
     from rubik.twophase import solve as two_phase
     views = js("""
         const def = P.LIST.find(d => d.id === 'mirror'), out = [];
-        for (let k = 0; k < 3; k++) {
+        for (let k = 0; k < 4; k++) {
             const p = def.build(); def.scramble(p, rand).forEach(t => p.apply(t));
             if (k === 1) ['x', 'M', "y'"].forEach(t => p.apply(t));
+            if (k === 2) ['E', 'S2', "R"].forEach(t => p.apply(t));
             out.push({rot: p.rot, view: S.cube3View(p)});
         }
         return out;
@@ -207,7 +254,8 @@ def test_mirror_is_solved_by_the_two_phase_solver():
         solved = js(f"""
             const p = P.mirror(); p.rot = {json.dumps(v["rot"])};
             const ms = S.fromCube3(p, {json.dumps(moves)}, {json.dumps(v["view"]["frame"])});
-            ms.forEach(t => p.apply(t));
+            const fix = S.mirrorCentres(p, ms, {json.dumps(v["view"]["frame"])});
+            [...ms, ...fix].forEach(t => p.apply(t));
             return p.isSolved();
         """)
         assert solved

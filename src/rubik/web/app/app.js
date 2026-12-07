@@ -814,6 +814,15 @@
       explanation: (i ? "" : "Mỗi viên mang “màu ảo” của ô nhà nó trên khối 3x3, rồi bộ giải hai pha Kociemba " +
                               "của 3x3 giải nó. ") + s.explanation,
     }));
+    // The facelets do not see a centre's spin; a Mirror cube does (an off-centre box
+    // turned on its own leaves a gap): turn the centres home with centre-only algorithms.
+    const centres = TwistySolver.mirrorCentres(m, steps.flatMap((s) => s.moves), view3.frame);
+    if (centres.length) {
+      steps.push({ title: `Xoay tâm về đúng hướng — ${centres.length} nước`, moves: centres,
+                   explanation: "Các công thức chỉ xoay tâm tại chỗ, mọi viên khác về lại chỗ cũ: (X A B X2 A' B')×2 " +
+                                "xoay một tâm nửa vòng; (T)×k — một chuỗi ngắn T lặp lại tới khi các viên trở về — " +
+                                "xoay ¼ vòng hai tâm kề nhau. Máy chọn tổ hợp ngắn nhất (Dijkstra trên 4⁶ trạng thái)." });
+    }
     const moves = steps.flatMap((s) => s.moves);
     return { steps, moves, count: moves.length, optimal: false, seconds: data.seconds };
   }
