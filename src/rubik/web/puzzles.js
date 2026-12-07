@@ -300,7 +300,8 @@ const Puzzles = (() => {
       facts: ["≈ 7,4 × 10⁴⁵ trạng thái.",
               "Có thể gặp “parity” — tình huống không bao giờ có trên 3x3: một cặp cạnh bị lật (OLL parity) hoặc " +
               "hai cặp cạnh đổi chỗ (PLL parity), vì lớp trong có thể xoay ¼ vòng một mình."],
-      method: "Phương pháp rút gọn (reduction): ghép 4 tâm mỗi mặt → ghép 12 cặp cạnh → giải như 3x3, xử lý parity nếu gặp.",
+      method: "Phương pháp rút gọn (reduction): ghép 4 tâm mỗi mặt → ghép 12 cặp cạnh → giải như 3x3, xử lý parity nếu gặp. " +
+              "Nút “Giải” làm tâm trước rồi đi từng lớp (cạnh và góc từng viên), lớp cuối bằng commutator và công thức parity.",
       notation: [CUBE_NOTE, "Rw: hai lớp bên phải cùng lúc (còn viết r). 2R: chỉ lớp thứ hai từ bên phải."] },
     { id: "pyraminx", label: "Pyraminx", name: "Pyraminx", build: pyraminx, columns: 4,
       pad: prime(["U", "L", "R", "B"]), more: prime(["u", "l", "r", "b"]), keys: "ULRB",

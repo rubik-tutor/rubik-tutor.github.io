@@ -263,7 +263,7 @@ def test_megaminx_last_layer_commutators_are_pure_and_enough():
     # together they reach every last-layer position (even permutations: a fifth of a
     # turn cycles 5 pieces) — 5!/2 · 2^4 for the edges, 5!/2 · 3^4 for the corners.
     out = js("return S.megaminx.lastLayerReach();")
-    assert out == {"pure": True, "edges": 960, "corners": 4860}
+    assert out["pure"] and out["reach"] == [960, 4860]
 
 
 def test_megaminx_solutions_solve_any_scramble():
@@ -280,3 +280,29 @@ def test_megaminx_solutions_solve_any_scramble():
         return res;
     """)
     assert out == [[True, True], [True, True]]
+
+
+# -- 4x4x4: centres as colour sets, layers, commutators and parity ---------------------------------
+def test_4x4_last_layer_macros_include_parity_and_reach_everything():
+    # Step 1: corners into place, and the wings' permutation made even: every corner
+    # state (4! · 3^3) with either parity, 1296 — the odd one only through a parity
+    # algorithm, as commutators are even. Step 2: wings with pure 3-cycles, 8!/2.
+    out = js("return S.cube4.lastLayerReach();")
+    assert out["pure"] and out["reach"] == [1296, 20160]
+
+
+@pytest.mark.slow
+def test_4x4_solutions_solve_scrambles_held_any_way():
+    out = js("""
+        const def = P.LIST.find(d => d.id === '444'), res = [];
+        for (let k = 0; k < 2; k++) {
+            const p = def.build();
+            def.scramble(p, rand).forEach(t => p.apply(t));
+            if (k) { p.apply('x'); p.apply("y'"); }
+            const sol = S.solve('444', p);
+            sol.moves.forEach(t => p.apply(t));
+            res.push(p.isSolved());
+        }
+        return res;
+    """)
+    assert out == [True, True]

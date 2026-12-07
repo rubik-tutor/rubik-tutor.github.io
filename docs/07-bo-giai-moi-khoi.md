@@ -188,3 +188,40 @@ các công thức giải xong cạnh, rồi giải góc bằng những công th�
 
 Kết quả thường là **200–245 nước**, tìm trong 2–5 giây. Con số này cùng cỡ với một người giải
 theo phương pháp cơ bản.
+
+## 11. 4x4x4 — tâm theo màu, rồi từng lớp, và parity
+
+Cùng bộ máy với Megaminx (`kit(X)` trong `twisty_solver.js`: "từng viên một, rồi commutator").
+Chỉ khác ở mô tả khối và ở ba điểm riêng của 4x4.
+
+**Hệ quy chiếu.** 4x4 không có tâm cố định. Như 2x2, bộ giải lấy góc Dưới-Trái-Sau làm mốc,
+và cũng nhờ góc này mà biết màu của từng mặt.
+
+**Tâm là tập hợp, không phải viên.** Bốn tâm trắng như nhau: viên nào nằm ở mặt trắng cũng
+được. Vì vậy tọa độ là **tập 4 ô đang chứa màu trắng**, có `C(24,4) = 10.626` giá trị. Pha tâm
+có hai bước:
+
+1. Tâm trắng và vàng, mỗi màu một bảng.
+2. Bốn tâm bên. Bước này chỉ dùng các nước không đưa tâm nào ra khỏi mặt trên/dưới (xoay
+   mặt ngoài, hai lát ngang giữa), với hai bảng **chính xác** cho từng cặp màu đối diện.
+   Mỗi bảng có `C(16,4) · C(12,4) = 900.900` ô; BFS đi tới đủ cả 900.900 ô, xa nhất là 13 nước.
+
+Sau đó khi đặt từng viên, heuristic có thêm bảng của 6 tập màu, nên một lát trong (2R) phá
+tâm thì sẽ phải trả lại.
+
+**Bảng "viên đích + hàng xóm".** Hai viên cánh (wing) của cùng một cạnh luôn cản nhau: chèn
+viên sau phải dời viên trước rồi trả lại. Bảng của từng viên riêng không thấy điều đó, nên với
+mỗi viên đã xong chung hai mặt với ô đích, bộ giải thêm một bảng cho **cặp** (viên đích, viên
+đó).
+
+**Parity.** Commutator luôn là hoán vị **chẵn**. Khi các cạnh lớp cuối nằm trong một hoán vị
+lẻ ("OLL parity", tình huống không bao giờ có trên 3x3), chỉ một công thức lẻ mới sửa được. Hai
+công thức parity quen thuộc được đưa vào như macro, nhưng **máy kiểm tra** trước khi dùng
+chúng: chỉ đụng lớp U, và tâm giữ đúng màu. Lớp cuối giải theo hai bước:
+
+1. Góc vào chỗ **và** hoán vị cạnh trở về chẵn. Khoá BFS gồm góc và tính chẵn lẻ của cạnh;
+   test kiểm tra bước này đi tới được cả `4! · 3³ · 2 = 1.296` trạng thái.
+2. Các cạnh, bằng 3-cycle thuần (không đụng góc): đi tới được `8!/2 = 20.160` trạng thái.
+
+Lời giải thường dài **150–200 nước**, tìm trong khoảng 3–10 giây (trong worker). Lời giải này dài
+hơn của người giải giỏi, nhưng mỗi bước đều có lý do rõ ràng.

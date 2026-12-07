@@ -661,142 +661,129 @@ const TwistySolver = (() => {
     return { read, applyToken, isCube, phase2Solvable, solve, goalKeys };
   })();
 
-  // -- Megaminx: piece by piece, then commutators -----------------------------------------------
+  // -- piece by piece, then commutators (Megaminx, 4x4x4) ----------------------------------------
   /*
-   * 50 moving pieces: no table covers them. The solver works like a person: layer by layer
-   * from the bottom face D, one piece at a time, then the last layer with algorithms —
-   * which it finds itself.
+   * Puzzles too big for any table are solved like a person does: layer by layer from the
+   * bottom, one piece at a time, then the last layer with algorithms — which the machine
+   * finds itself. kit(X) is that solver; X describes the puzzle (its moves, which faces
+   * every slot touches, the order of the stages). Megaminx and 4x4x4 both use it.
    *
-   * One piece at a time: IDA* with only the faces around the target slot and around the
-   * piece; the heuristic is the larger of two kinds of small pattern databases: the piece
-   * alone, and pairs of pieces already solved (so that the search puts them back). A piece
-   * stuck far away is first lifted into the U layer. Each search has a node budget, and a
-   * ladder of fallbacks (wider move sets) keeps every step bounded.
+   * One piece at a time: IDA* with only the moves around the target slot and around the
+   * piece; the heuristic is the largest of small pattern databases: the piece alone, pairs
+   * of pieces already solved (so the search puts them back) and, on a 4x4, the colour sets
+   * of the centres (any of the four white centres will do on the white face). A piece
+   * stuck far away is first lifted into the U layer. Every search has a node budget, and a
+   * ladder of fallbacks (wider move sets) keeps each step bounded.
    *
    * The last layer: commutators [X, Y] = X Y X⁻¹ Y⁻¹. When the slots X moves and the slots
    * Y moves share exactly one slot s, [X, Y] is a 3-cycle of s, X⁻¹(s) and Y(s) and
-   * touches nothing else. The machine tries short X against every face turn Y and keeps
-   * the ones whose 3-cycle stays in the U layer (an A-perm is one of them), plus twists
-   * ([(A B A⁻¹ B⁻¹)^k, U]) and the classic edge flipper A B U B⁻¹ U⁻¹ A⁻¹. A breadth-
-   * first search over those macros finishes the edges, then the corners with macros
-   * that leave the edges alone.
+   * touches nothing else. The machine tries short X against every turn Y and keeps those
+   * whose 3-cycle stays in the U layer (an A-perm is one of them), plus twists
+   * ([(A B A⁻¹ B⁻¹)^k, U]), the classic edge flipper A B U B⁻¹ U⁻¹ A⁻¹ and any known
+   * algorithm the puzzle offers (the 4x4's parity fixes), each checked to stay in the U
+   * layer. Breadth-first search over those macros finishes the last layer in steps.
    */
-  const megaminx = (() => {
-    const FACES = ["U", "F", "R", "BR", "BL", "L", "DR", "DBR", "B", "DBL", "DL", "D"];
-    const UPPER = ["F", "R", "BR", "BL", "L"];
-    const FACE_OF = { U: "U", F: "F", R: "R", b1: "BR", b2: "BL", L: "L", b3: "DR", b4: "DBR", B: "B", b5: "DBL", b6: "DL", D: "D" };
-    const inv = (t) => (t.endsWith("'") ? t.slice(0, -1) : t + "'");
-    const faceOfToken = (t) => t.replace(/2?'?$/, "");
-    const OVER = Symbol("over budget");
-    let X = null;
+  const OVER = Symbol("over budget");
 
-    function setupMega() {
-      if (X) return X;
-      const puzzle = P.megaminx();
-      const tokens = FACES.flatMap((f) => [f, f + "2", f + "'", f + "2'"]);
-      const model = pieceModel(puzzle, tokens), slots = model.slots, M = tokens.length, NV = slots.length * 3;
-      const faces = slots.map((s) => puzzle.pieces[s.piece].faces.filter((f) => f.color).map((f) => FACE_OF[f.color]));
-      // value of a piece = slot·3 + orientation; one move table for all of them
-      const step = new Int16Array(NV * M);
+  /** k-subsets of `domain` (slots) as a coordinate: rank <-> bit mask, with a move table. */
+  function subsetCoordinate(model, domain, k) {
+    const index = new Map(domain.map((j, i) => [j, i])), masks = [];
+    const rec = (start, mask, left) => {
+      if (!left) { masks.push(mask); return; }
+      for (let i = start; i < domain.length; i++) rec(i + 1, mask | (1 << i), left - 1);
+    };
+    rec(0, 0, k);
+    const rankOf = new Map(masks.map((m, r) => [m, r])), M = model.tokens.length;
+    const next = new Int32Array(masks.length * M);
+    masks.forEach((mask, r) => {
       for (let m = 0; m < M; m++) {
-        for (let j = 0; j < slots.length; j++) {
-          for (let o = 0; o < slots[j].k; o++) step[(j * 3 + o) * M + m] = model.dest[m][j] * 3 + (o + model.twist[m][j]) % slots[j].k;
-        }
+        let out = 0;
+        for (let i = 0; i < domain.length; i++) if (mask & (1 << i)) out |= 1 << index.get(model.dest[m][domain[i]]);
+        next[r * M + m] = rankOf.has(out) ? rankOf.get(out) : -1;      // -1: the move leaves the domain
       }
-      const kindOf = (fs) => fs.map((f) => (f === "U" ? "U" : f === "D" ? "D" : UPPER.includes(f) ? "u" : "l")).sort().join("");
-      const of = (k) => slots.map((_, j) => j).filter((j) => kindOf(faces[j]) === k);
-      // The order of the layers, and within a layer neighbours one after another.
-      const stages = [
-        { title: "Ngôi sao: 5 cạnh mặt dưới", slots: of("Dl") },
-        { title: "5 góc mặt dưới", slots: of("Dll") },
-        { title: "5 cạnh lớp thứ hai", slots: of("ll") },
-        { title: "Vòng giữa: 5 góc và 10 cạnh", slots: [] },
-        { title: "Vòng trên: 5 góc và 5 cạnh", slots: [] },
-      ];
-      for (const f of ["DR", "DBR", "B", "DBL", "DL"]) {
-        for (const j of [...of("llu"), ...of("lu")]) if (faces[j].includes(f) && !stages[3].slots.includes(j)) stages[3].slots.push(j);
-      }
-      for (const f of UPPER) {
-        for (const j of [...of("luu"), ...of("uu")]) if (faces[j].includes(f) && !stages[4].slots.includes(j)) stages[4].slots.push(j);
-      }
-      const near = slots.map((_, j) => [...new Set(slots.flatMap((_, i) =>
-        (faces[i].filter((f) => faces[j].includes(f)).length >= 2 ? faces[i] : [])))].filter((f) => f !== "D"));
-      const uSlots = slots.map((_, j) => j).filter((j) => faces[j].includes("U") && slots[j].k > 1);
-      X = { puzzle, tokens, model, slots, M, NV, faces, step, stages, near, uSlots, tables: new Map() };
-      return X;
-    }
+    });
+    /** Rank of the set of domain slots holding a piece of `group` (home slots). */
+    const encode = (state, group) => rankOf.get(domain.reduce((a, j, i) => (group.has(state.piece[j]) ? a | (1 << i) : a), 0));
+    return { size: masks.length, next, encode, domain };
+  }
 
-    /** Distances of a few pieces (by value) to their homes, BFS over the given moves. */
-    function table(pieces, toks) {
-      const { NV, M, step, tables } = X;
-      const k = pieces.join(",") + "|" + toks.join(",");
-      if (tables.has(k)) return tables.get(k);
-      const n = pieces.length, dist = new Uint8Array(NV ** n).fill(255), vals = new Array(n);
-      const start = pieces.reduce((a, p) => a * NV + p * 3, 0);
-      dist[start] = 0;
-      for (let d = 0, frontier = [start]; frontier.length; d++) {
-        const next = [];
+  function kit(X) {
+    const { model } = X, slots = model.slots, M = X.tokens.length, NV = slots.length * 3;
+    const inverse = (t) => X.puzzle.invert(t);
+    const step = new Int16Array(NV * M);
+    for (let m = 0; m < M; m++) {
+      for (let j = 0; j < slots.length; j++) {
+        for (let o = 0; o < slots[j].k; o++) step[(j * 3 + o) * M + m] = model.dest[m][j] * 3 + (o + model.twist[m][j]) % slots[j].k;
+      }
+    }
+    const faces = X.faces;
+    const near = slots.map((_, j) => [...new Set(slots.flatMap((_, i) =>
+      (faces[i].filter((f) => faces[j].includes(f)).length >= 2 ? faces[i] : [])))].filter((f) => !X.avoid.includes(f)));
+    const names = [...new Set(model.parsed.map((p) => p.name))];
+    const nameId = model.parsed.map((p) => names.indexOf(p.name));
+    const axisId = model.parsed.map((p) => model.parsed.findIndex((q) => parallel(q.move.axis, p.move.axis)));
+    const uLayer = new Set(X.uSlots);
+    const tables = new Map();
+
+    /** BFS distances over `coords` (each {size, next}) from the start values, with the moves `toks`. */
+    function bfs(key, coords, start, toks) {
+      if (tables.has(key)) return tables.get(key);
+      const sizes = coords.map((c) => c.size), total = sizes.reduce((a, b) => a * b, 1);
+      const dist = new Uint8Array(total).fill(255), vals = new Array(coords.length);
+      const s0 = start.reduce((a, v, i) => a * sizes[i] + v, 0);
+      dist[s0] = 0;
+      for (let d = 0, frontier = [s0]; frontier.length; d++) {
+        const nextF = [];
         for (const x of frontier) {
           let r = x;
-          for (let i = n - 1; i >= 0; i--) { vals[i] = r % NV; r = (r - vals[i]) / NV; }
+          for (let i = coords.length - 1; i >= 0; i--) { vals[i] = r % sizes[i]; r = (r - vals[i]) / sizes[i]; }
           for (const m of toks) {
-            let y = 0;
-            for (let i = 0; i < n; i++) y = y * NV + step[vals[i] * M + m];
-            if (dist[y] === 255) { dist[y] = d + 1; next.push(y); }
+            let y = 0, ok = true;
+            for (let i = 0; i < coords.length && ok; i++) {
+              const v = coords[i].next[vals[i] * M + m];
+              if (v < 0) ok = false; else y = y * sizes[i] + v;
+            }
+            if (ok && dist[y] === 255) { dist[y] = d + 1; nextF.push(y); }
           }
         }
-        frontier = next;
+        frontier = nextF;
       }
-      tables.set(k, dist);
+      tables.set(key, dist);
       return dist;
     }
+    const pieceCoord = { size: NV, next: step };
+    const tokensOf = (fs) => [...new Set([...fs].flatMap((f) => X.faceTokens(f)))];
 
     /**
-     * IDA* moving `target` home (or, `toU`, anywhere into the U layer) while every piece
-     * of `solved` the moves can touch stays (or comes back) home. Null past maxDepth or
-     * past `budget` nodes.
+     * IDA* over trackers (each {coord, value}) until every table says 0. tabs: [{dist, pos}]
+     * (pos = tracker indices, in the table's order); extraH(v) adds a custom estimate.
      */
-    function place(state, target, solved, extra, maxDepth, toU, budget) {
-      const { slots, faces, near, M, NV, step, model } = X;
-      const where = new Map();
-      state.piece.forEach((p, j) => where.set(p, j * 3 + state.ori[j]));
-      const cur = Math.floor(where.get(target) / 3);
-      const fs = new Set([...(toU ? near[cur] : [...faces[target], ...near[target]]), ...faces[cur], ...extra]);
-      const toks = [...fs].flatMap((f) => [0, 1, 2, 3].map((i) => FACES.indexOf(f) * 4 + i));
-      const touched = new Set();
-      for (const m of toks) for (let j = 0; j < slots.length; j++) if (model.dest[m][j] !== j || model.twist[m][j]) touched.add(j);
-      const keep = solved.filter((p) => touched.has(p));
-      const groups = [];
-      for (let i = 0; i < keep.length; i += 2) groups.push(keep.slice(i, i + 2));
-      const tracked = [target, ...groups.flat()], n = tracked.length;
-      const tabs = groups.map((g) => ({ dist: table(g, toks), pos: g.map((p) => tracked.indexOf(p)) }));
-      const own = toU ? null : table([target], toks);
-      const uLayer = new Set(X.uSlots);
+    function ida(trackers, tabs, toks, maxDepth, budget, extraH) {
+      const n = trackers.length, nexts = trackers.map((t) => t.coord.next), sizes = trackers.map((t) => t.coord.size);
       const h = (v) => {
-        let best = own ? own[v[0]] : (uLayer.has(Math.floor(v[0] / 3)) ? 0 : 1);
+        let best = extraH ? extraH(v) : 0;
         for (const { dist, pos } of tabs) {
           let y = 0;
-          for (const i of pos) y = y * NV + v[i];
+          for (const i of pos) y = y * sizes[i] + v[i];
           if (dist[y] > best) best = dist[y];
         }
         return best;
       };
-      const stack = [Int16Array.from(tracked.map((p) => where.get(p)))];
-      for (let d = 0; d <= maxDepth; d++) stack.push(new Int16Array(n));
-      const faceOf = toks.map((m) => Math.floor(m / 4)), path = [];
+      const stack = [Int32Array.from(trackers.map((t) => t.value))];
+      for (let d = 0; d <= maxDepth; d++) stack.push(new Int32Array(n));
+      const path = [];
       let nodes = 0;
-      const dfs = (depth, left, lastFace) => {
+      const dfs = (depth, left, last) => {
         const v = stack[depth], e = h(v);
         if (e === 0) return true;
         if (e > left) return false;
         if (++nodes > budget) throw OVER;
         const w = stack[depth + 1];
-        for (let t = 0; t < toks.length; t++) {
-          if (faceOf[t] === lastFace) continue;
-          const m = toks[t];
-          for (let i = 0; i < n; i++) w[i] = step[v[i] * M + m];
+        for (const m of toks) {
+          if (last >= 0 && (nameId[m] === nameId[last] || (axisId[m] === axisId[last] && nameId[m] < nameId[last]))) continue;
+          for (let i = 0; i < n; i++) w[i] = nexts[i][v[i] * M + m];
           path.push(m);
-          if (dfs(depth + 1, left - 1, faceOf[t])) return true;
+          if (dfs(depth + 1, left - 1, m)) return true;
           path.pop();
         }
         return false;
@@ -807,31 +794,97 @@ const TwistySolver = (() => {
       return null;
     }
 
-    /** All but the last layer: returns [moves per stage] and the state after them. */
+    /** Trackers + tables that keep the colour sets (4x4 centres) solved under `toks`. */
+    function keepSets(state, toks) {
+      const out = [];
+      for (const s of X.sets || []) {
+        out.push({ tracker: { coord: s.coord, value: s.coord.encode(state, s.group) },
+                   dist: bfs("set" + s.name + "|" + toks.join(","), [s.coord], [s.home], toks) });
+      }
+      return out;
+    }
+
+    /**
+     * Move `target` home (or, `toU`, anywhere into the U layer) while every solved piece
+     * the moves can touch comes back home.
+     */
+    function place(state, target, solved, extra, maxDepth, toU, budget) {
+      const where = new Map();
+      state.piece.forEach((p, j) => where.set(p, j * 3 + state.ori[j]));
+      const cur = Math.floor(where.get(target) / 3);
+      const toks = tokensOf(new Set([...(toU ? near[cur] : [...faces[target], ...near[target]]), ...faces[cur], ...extra]));
+      const touched = new Set();
+      for (const m of toks) for (let j = 0; j < slots.length; j++) if (model.dest[m][j] !== j || model.twist[m][j]) touched.add(j);
+      const keep = solved.filter((p) => touched.has(p));
+      const trackers = [target, ...keep].map((p) => ({ coord: pieceCoord, value: where.get(p) }));
+      const tabs = [];
+      for (let i = 0; i < keep.length; i += 2) {
+        const g = keep.slice(i, i + 2);
+        tabs.push({ dist: bfs(g.join(",") + "|" + toks.join(","), g.map(() => pieceCoord), g.map((p) => p * 3), toks),
+                    pos: g.map((_, k) => 1 + i + k) });
+      }
+      for (const s of keepSets(state, toks)) { trackers.push(s.tracker); tabs.push({ dist: s.dist, pos: [trackers.length - 1] }); }
+      // The target with its solved neighbours (sharing two faces): inserting one means
+      // moving the other out of the way and back, which no single-piece table sees.
+      if (!toU) {
+        keep.forEach((p, i) => {
+          if (faces[p].filter((f) => faces[target].includes(f)).length < 2) return;
+          tabs.push({ dist: bfs(target + "," + p + "|" + toks.join(","), [pieceCoord, pieceCoord], [target * 3, p * 3], toks), pos: [0, 1 + i] });
+        });
+      }
+      if (toU) return ida(trackers, tabs, toks, maxDepth, budget, (v) => (uLayer.has(Math.floor(v[0] / 3)) ? 0 : 1));
+      tabs.push({ dist: bfs(target + "|" + toks.join(","), [pieceCoord], [target * 3], toks), pos: [0] });
+      return ida(trackers, tabs, toks, maxDepth, budget, null);
+    }
+
+    function placeAll(state, slotsToSolve, solved, moves) {
+      for (const target of slotsToSolve) {
+        const lift = (budget) => {
+          const up = place(state, target, solved, ["U"], 8, true, budget);
+          if (!up) return null;
+          let st = state;
+          for (const m of up) st = move(model, st, m);
+          const down = place(st, target, solved, ["U"], 9, false, budget);
+          return down && [...up, ...down];
+        };
+        const path = X.early(target)
+          ? place(state, target, solved, X.allFaces, 8, false, 3e6) || lift(Infinity)
+          : place(state, target, solved, ["U"], 7, false, 3e5) || lift(3e5) ||
+            place(state, target, solved, X.allFaces, 7, false, 2e6) || lift(Infinity);
+        if (!path) throw new Error("không đặt được một viên");
+        for (const m of path) state = move(model, state, m);
+        moves.push(...path);
+        solved.push(target);
+      }
+      return state;
+    }
+
+    /** A stage of colour sets (4x4 centres): IDA* with tables over pairs of sets. */
+    function setStage(state, stage) {
+      const toks = stage.tokens.map((t) => model.index[t]);
+      const trackers = [], tabs = [];
+      for (const names of stage.tables) {
+        const sets = names.map((nm) => stage.sets.find((s) => s.name === nm));
+        const pos = sets.map((s) => {
+          trackers.push({ coord: s.coord, value: s.coord.encode(state, s.group) });
+          return trackers.length - 1;
+        });
+        tabs.push({ dist: bfs("sets" + names.join() + "|" + toks.join(","), sets.map((s) => s.coord), sets.map((s) => s.home), toks), pos });
+      }
+      const path = ida(trackers, tabs, toks, 20, Infinity, null);
+      if (!path) throw new Error("không giải được các tâm");
+      for (const m of path) state = move(model, state, m);
+      return { state, path };
+    }
+
     function firstLayers(state) {
-      const { model, slots } = X;
-      const solved = slots.map((_, j) => j).filter((j) => slots[j].k === 1);   // the centres
+      const solved = X.fixed.slice();
       const out = [];
       for (const stage of X.stages) {
+        if (stage.last) break;
         const moves = [];
-        for (const target of stage.slots) {
-          const apply = (path) => { for (const m of path) state = move(model, state, m); moves.push(...path); };
-          const lift = (budget) => {
-            const up = place(state, target, solved, ["U"], 8, true, budget);
-            if (!up) return null;
-            let st = state;
-            for (const m of up) st = move(model, st, m);
-            const down = place(st, target, solved, ["U"], 9, false, budget);
-            return down && [...up, ...down];
-          };
-          const path = X.faces[target].includes("D")
-            ? place(state, target, solved, FACES, 8, false, Infinity)
-            : place(state, target, solved, ["U"], 7, false, 3e5) || lift(3e5) ||
-              place(state, target, solved, FACES, 7, false, 2e6) || lift(Infinity);
-          if (!path) throw new Error("Megaminx: không đặt được một viên");
-          apply(path);
-          solved.push(target);
-        }
+        if (stage.sets) { const r = setStage(state, stage); state = r.state; moves.push(...r.path); }
+        else state = placeAll(state, stage.slots, solved, moves);
         out.push(moves.map((m) => X.tokens[m]));
       }
       return { state, stages: out };
@@ -839,181 +892,311 @@ const TwistySolver = (() => {
 
     // -- the last layer --
     let MACROS = null;
+    const run = (seq) => { let st = solvedState(model); for (const t of seq) st = move(model, st, model.index[t]); return st; };
+    /** Slots a sequence changes (a centre only if its colour changes). */
+    const changed = (st) => st.piece.map((p, j) => ((slots[j].k === 1 ? X.colour[p] !== X.colour[j] : p !== j || st.ori[j]) ? j : -1))
+                                   .filter((j) => j >= 0);
     function macros() {
       if (MACROS) return MACROS;
-      const { model, tokens, uSlots } = X;
-      const isU = new Set(uSlots);
-      const run = (seq) => { let st = solvedState(model); for (const t of seq) st = move(model, st, model.index[t]); return st; };
-      const changed = (st) => st.piece.map((p, j) => (p !== j || st.ori[j] ? j : -1)).filter((j) => j >= 0);
-      const xs = tokens.filter((t) => faceOfToken(t) !== "D");
+      const u = X.uSlots;
       const found = new Map();
       const add = (moves) => {
         const st = run(moves), ch = changed(st);
-        if (!ch.length || ch.some((j) => !isU.has(j))) return;
-        const key = uSlots.map((j) => st.piece[j] + ":" + st.ori[j]).join(",");
+        if (!ch.length || ch.some((j) => !uLayer.has(j))) return;
+        const key = u.map((j) => st.piece[j] + ":" + st.ori[j]).join(",");
         if (!found.has(key) || found.get(key).moves.length > moves.length) {
-          found.set(key, { moves, dest: uSlots.map((j) => uSlots.indexOf(st.piece.indexOf(j))),
-                           twist: uSlots.map((j) => st.ori[st.piece.indexOf(j)]) });
+          found.set(key, { moves, dest: u.map((j) => u.indexOf(st.piece.indexOf(j))), twist: u.map((j) => st.ori[st.piece.indexOf(j)]) });
         }
       };
+      const xs = X.macroTokens, face = (t) => model.parsed[model.index[t]].name;
       const ySupp = xs.map((y) => new Set(changed(run([y]))));
-      const back = (x) => [...x].reverse().map(inv);
+      const back = (x) => [...x].reverse().map(inverse);
       const tryX = (x) => {
         const sx = changed(run(x));
         xs.forEach((y, i) => {
           let shared = 0;
           for (const j of sx) if (ySupp[i].has(j)) shared++;
-          if (shared === 1) add([...x, y, ...back(x), inv(y)]);
+          if (shared === 1) add([...x, y, ...back(x), inverse(y)]);
         });
       };
       for (const a of xs) {
         tryX([a]);
         for (const b of xs) {
-          if (faceOfToken(a) === faceOfToken(b)) continue;
+          if (face(a) === face(b)) continue;
           tryX([a, b]);
-          for (const c of xs) if (faceOfToken(b) !== faceOfToken(c)) tryX([a, b, c]);
+          for (const c of xs) if (face(b) !== face(c)) tryX([a, b, c]);
         }
       }
-      const quarter = xs.filter((t) => !t.includes("2") && faceOfToken(t) !== "U");
+      const quarter = xs.filter((t) => !/2'?$/.test(t) && !t.startsWith("2") && face(t) !== "U");
       for (const a of quarter) {
         for (const b of quarter) {
-          if (faceOfToken(a) === faceOfToken(b)) continue;
-          const y = [a, b, inv(a), inv(b)];
+          if (face(a) === face(b)) continue;
+          const y = [a, b, inverse(a), inverse(b)];
           for (let k = 1; k <= 6; k++) tryX(Array.from({ length: k }, () => y).flat());
         }
       }
-      for (const u of ["U", "U2", "U'", "U2'"]) add([u]);
-      for (const a of xs) for (const b of xs) if (faceOfToken(a) !== faceOfToken(b)) add([a, b, "U", inv(b), "U'", inv(a)]);
-      const list = [...found.values()].sort((p, q) => p.moves.length - q.moves.length);
-      const edges = uSlots.map((j, i) => (X.slots[j].k === 2 ? i : -1)).filter((i) => i >= 0);
-      const corners = uSlots.map((j, i) => (X.slots[j].k === 3 ? i : -1)).filter((i) => i >= 0);
-      const moves = (m, set) => set.some((i) => m.dest[i] !== i || m.twist[i]);
-      MACROS = { list, edges, corners,
-                 forEdges: list.filter((m) => moves(m, edges)),
-                 forCorners: list.filter((m) => moves(m, corners) && !moves(m, edges)) };
+      for (const t of X.uTurns) add([t]);
+      for (const a of xs) for (const b of xs) if (face(a) !== face(b)) add([a, b, "U", inverse(b), "U'", inverse(a)]);
+      for (const alg of X.knownAlgs || []) for (const t of X.uTurns.concat([""])) add([...(t ? [t] : []), ...alg.split(" ")]);
+      MACROS = [...found.values()].sort((p, q) => p.moves.length - q.moves.length);
       return MACROS;
     }
 
-    /** BFS over macros on the U layer (pieces + orientations of `set`) until it is solved. */
-    function finish(ll, use, set) {
-      const keyOf = (st) => set.map((i) => st.piece[i] * 4 + st.ori[i]).join(",");
-      const done = (st) => set.every((i) => st.piece[i] === i && st.ori[i] === 0);
-      if (done(ll)) return { ll, moves: [] };
+    /** BFS over macros on the last layer until `goal.done`; states told apart by `goal.key`. */
+    function finish(ll, goal) {
+      const use = macros().filter(goal.use);
+      if (goal.done(ll)) return { ll, moves: [] };
       const apply = (st, m) => {
         const piece = st.piece.slice(), ori = st.ori.slice();
         m.dest.forEach((d, i) => { piece[d] = st.piece[i]; ori[d] = (st.ori[i] + m.twist[i]) % st.k[i]; });
         return { piece, ori, k: st.k };
       };
-      const seen = new Set([keyOf(ll)]);
+      const seen = new Set([goal.key(ll)]);
       let frontier = [{ st: ll, path: [] }];
       while (frontier.length) {
-        const next = [];
+        const nextF = [];
         for (const { st, path } of frontier) {
           for (const m of use) {
-            const s2 = apply(st, m), k = keyOf(s2);
+            const s2 = apply(st, m), k = goal.key(s2);
             if (seen.has(k)) continue;
             seen.add(k);
             const p2 = [...path, m];
-            if (done(s2)) return { ll: s2, moves: p2.flatMap((x) => x.moves) };
-            next.push({ st: s2, path: p2 });
+            if (goal.done(s2)) return { ll: s2, moves: p2.flatMap((x) => x.moves) };
+            nextF.push({ st: s2, path: p2 });
           }
         }
-        frontier = next;
+        frontier = nextF;
       }
-      throw new Error("Megaminx: lớp cuối không giải được");
+      throw new Error("lớp cuối không giải được");
     }
 
-    /** Same face twice in a row becomes one turn (or none): R R2 = R2', R R' = nothing. */
-    function simplify(moves) {
+    /** Same layer twice in a row becomes one turn (or none): R R2 = R', R R' = nothing. */
+    function simplify(moves, order) {
       const out = [];
-      const amount = (t) => (t.includes("2") ? 2 : 1) * (t.endsWith("'") ? -1 : 1);
       for (const t of moves) {
-        const f = faceOfToken(t), last = out[out.length - 1];
-        if (last && faceOfToken(last) === f) {
+        const last = out[out.length - 1];
+        const a = model.parsed[model.index[t]], b = last && model.parsed[model.index[last]];
+        if (b && a.name === b.name) {
           out.pop();
-          const a = T.shortest(amount(last) + amount(t), 5);
-          if (a) out.push(T.formatToken(f, a, "cube"));
+          const amount = T.shortest(a.amount + b.amount, order);
+          if (amount) out.push(T.formatToken(a.name, amount, "cube"));
         } else out.push(t);
       }
       return out;
     }
 
-    /** The rotation taking the current positions of the U and F centres to their homes. */
-    function frame(puzzle) {
-      const centre = (c) => puzzle.pieces.findIndex((p) => p.faces.some((f) => f.color === c) &&
-                                                         p.faces.filter((f) => f.color).length === 1);
-      const basis = (a, b) => { const e1 = norm(a), e2 = norm(b.map((x, i) => x - dot(b, e1) * e1[i])); return [e1, e2, cross(e1, e2)]; };
-      const iu = centre("U"), iF = centre("F");
-      const now = basis(puzzle.center(iu), puzzle.center(iF));
-      const home = basis(puzzle.pieces[iu].center, puzzle.pieces[iF].center);
-      return matMul(transpose(home), now);            // Q · now_i = home_i
-    }
-
     function solve(puzzle) {
       const started = Date.now();
-      setupMega();
-      const Q = frame(puzzle);
-      const first = firstLayers(readState(X.model, puzzle, Q));
-      const { forEdges, forCorners } = macros();
+      const Q = X.frame(puzzle);
+      const first = firstLayers(readState(model, puzzle, Q));
       const u = X.uSlots;
-      let ll = { piece: u.map((j) => u.indexOf(first.state.piece[j])), ori: u.map((j) => first.state.ori[j]),
-                 k: u.map((j) => X.slots[j].k) };
-      const e = finish(ll, forEdges, MACROS.edges);
-      const c = finish(e.ll, forCorners, MACROS.corners);
-      const parts = [...first.stages, e.moves, c.moves];
-      const titles = [...X.stages.map((s) => s.title), "Lớp cuối — 5 cạnh", "Lớp cuối — 5 góc"];
-      const explain = [
-        "Từng viên một: IDA* chỉ với các mặt quanh ô đích và quanh viên, pattern database cho chính viên " +
-        "đó và cho từng cặp viên đã xong — để không phá chúng.",
-        "Như trên. Góc là viên 3 màu: bảng của nó tính cả 3 hướng xoay.",
-        "Như trên; viên nào kẹt ở xa thì được đưa lên lớp U trước rồi mới chèn xuống.",
-        "Như trên, quanh mỗi mặt của vòng dưới lần lượt.",
-        "Như trên, quanh mỗi mặt của vòng trên lần lượt.",
-        "Máy tự tìm các commutator [X, Y] = X Y X⁻¹ Y⁻¹ chỉ đụng lớp U (X và Y chung đúng một ô ⇒ đổi vòng 3 " +
-        "viên), rồi BFS trên các công thức đó: ít công thức nhất.",
-        "Như trên, chỉ với các công thức không đụng tới cạnh lớp U: 3-cycle góc và cặp góc xoay ngược nhau.",
-      ];
+      let ll = { piece: u.map((j) => u.indexOf(first.state.piece[j])), ori: u.map((j) => first.state.ori[j]), k: u.map((j) => slots[j].k) };
+      const parts = [...first.stages];
+      for (const goal of X.lastLayer) { const r = finish(ll, goal); ll = r.ll; parts.push(r.moves); }
       const steps = [];
       parts.forEach((moves, i) => {
-        const ms = simplify(moves).map((t) => toPlayerFrame(puzzle, t, Q));
-        if (ms.length) steps.push({ title: `${titles[i]} — ${ms.length} nước`, moves: ms, explanation: explain[i] });
+        const ms = simplify(moves, X.order).map((t) => toPlayerFrame(puzzle, t, Q));
+        const st = X.stages[i];
+        if (ms.length) steps.push({ title: `${st.title} — ${ms.length} nước`, moves: ms, explanation: st.explanation });
       });
       const moves = steps.flatMap((s) => s.moves);
       return { steps, moves, count: moves.length, optimal: false, seconds: (Date.now() - started) / 1000 };
     }
 
-    /** For the tests: are the macros pure, and how far do they reach? */
+    /** For the tests: are the macros pure, and how far does each last-layer goal reach? */
     function lastLayerReach() {
-      setupMega();
-      const { list, forEdges, forCorners, edges, corners } = macros();
-      const pure = list.every((m) => {
-        let st = solvedState(X.model);
-        for (const t of m.moves) st = move(X.model, st, X.model.index[t]);
-        return st.piece.every((p, j) => (p === j && !st.ori[j]) || X.uSlots.includes(j));
-      });
-      const count = (use, set) => {
-        const k = X.uSlots.map((j) => X.slots[j].k), start = { piece: X.uSlots.map((_, i) => i), ori: X.uSlots.map(() => 0), k };
-        const keyOf = (st) => set.map((i) => st.piece[i] * 4 + st.ori[i]).join(",");
-        const seen = new Set([keyOf(start)]);
+      const list = macros();
+      const pure = list.every((m) => changed(run(m.moves)).every((j) => uLayer.has(j)));
+      const k = u0().k;
+      const reach = X.lastLayer.map((goal) => {
+        const use = list.filter(goal.use), start = u0();
+        const seen = new Set([goal.key(start)]);
         let frontier = [start];
         while (frontier.length) {
-          const next = [];
+          const nextF = [];
           for (const st of frontier) {
             for (const m of use) {
               const piece = st.piece.slice(), ori = st.ori.slice();
               m.dest.forEach((d, i) => { piece[d] = st.piece[i]; ori[d] = (st.ori[i] + m.twist[i]) % k[i]; });
-              const s2 = { piece, ori }, key = keyOf(s2);
-              if (!seen.has(key)) { seen.add(key); next.push(s2); }
+              const s2 = { piece, ori, k }, key = goal.key(s2);
+              if (!seen.has(key)) { seen.add(key); nextF.push(s2); }
             }
           }
-          frontier = next;
+          frontier = nextF;
         }
         return seen.size;
-      };
-      return { pure, edges: count(forEdges, edges), corners: count(forCorners, corners) };
+      });
+      return { pure, reach, macros: list.length };
     }
+    const u0 = () => ({ piece: X.uSlots.map((_, i) => i), ori: X.uSlots.map(() => 0), k: X.uSlots.map((j) => slots[j].k) });
 
-    return { solve, lastLayerReach, simplify };
+    return { solve, lastLayerReach, macros, simplify };
+  }
+
+  /** Last-layer goals: `idx` = positions (in uSlots) of one kind of piece. */
+  const llGoal = (idx, extra = {}) => ({
+    key: (st) => idx.map((i) => st.piece[i] * 4 + st.ori[i]).join(","),
+    done: (st) => idx.every((i) => st.piece[i] === i && st.ori[i] === 0),
+    ...extra,
+  });
+  const touches = (m, idx) => idx.some((i) => m.dest[i] !== i || m.twist[i]);
+  const permParity = (list) => { let p = 0; for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (list[j] < list[i]) p ^= 1; return p; };
+
+  /** The rotation taking the current positions of two centre-like pieces (indices) home. */
+  function frameFromTwo(puzzle, ia, ib) {
+    const basis = (a, b) => { const e1 = norm(a), e2 = norm(b.map((x, i) => x - dot(b, e1) * e1[i])); return [e1, e2, cross(e1, e2)]; };
+    const now = basis(puzzle.center(ia), puzzle.center(ib));
+    const home = basis(puzzle.pieces[ia].center, puzzle.pieces[ib].center);
+    return matMul(transpose(home), now);            // Q · now_i = home_i
+  }
+
+  // -- Megaminx ----------------------------------------------------------------------------------
+  const megaminx = (() => {
+    const FACES = ["U", "F", "R", "BR", "BL", "L", "DR", "DBR", "B", "DBL", "DL", "D"];
+    const UPPER = ["F", "R", "BR", "BL", "L"];
+    const FACE_OF = { U: "U", F: "F", R: "R", b1: "BR", b2: "BL", L: "L", b3: "DR", b4: "DBR", B: "B", b5: "DBL", b6: "DL", D: "D" };
+    let K = null, X = null;
+    function setupMega() {
+      if (K) return K;
+      const puzzle = P.megaminx();
+      const tokens = FACES.flatMap((f) => [f, f + "2", f + "'", f + "2'"]);
+      const model = pieceModel(puzzle, tokens), slots = model.slots;
+      const faces = slots.map((s) => puzzle.pieces[s.piece].faces.filter((f) => f.color).map((f) => FACE_OF[f.color]));
+      const kindOf = (fs) => fs.map((f) => (f === "U" ? "U" : f === "D" ? "D" : UPPER.includes(f) ? "u" : "l")).sort().join("");
+      const of = (k) => slots.map((_, j) => j).filter((j) => kindOf(faces[j]) === k);
+      const around = (kinds, ring) => {
+        const out = [];
+        for (const f of ring) for (const j of kinds.flatMap(of)) if (faces[j].includes(f) && !out.includes(j)) out.push(j);
+        return out;
+      };
+      const SAME = "Như trên.";
+      const uSlots = slots.map((_, j) => j).filter((j) => faces[j].includes("U") && slots[j].k > 1);
+      const ui = (k) => uSlots.map((j, i) => (slots[j].k === k ? i : -1)).filter((i) => i >= 0);
+      const edges = ui(2), corners = ui(3);
+      X = {
+        puzzle, tokens, model, faces, uSlots, avoid: ["D"], allFaces: FACES, order: 5,
+        fixed: slots.map((_, j) => j).filter((j) => slots[j].k === 1),           // the centres
+        colour: slots.map((s) => s.piece),                                       // (no colour sets here)
+        faceTokens: (f) => [0, 1, 2, 3].map((i) => FACES.indexOf(f) * 4 + i),
+        early: (j) => faces[j].includes("D"),
+        frame: (p) => {
+          const centre = (c) => p.pieces.findIndex((q) => q.faces.filter((f) => f.color).length === 1 && q.faces.some((f) => f.color === c));
+          return frameFromTwo(p, centre("U"), centre("F"));
+        },
+        macroTokens: tokens.filter((t) => !t.startsWith("D") || t.startsWith("DR") || t.startsWith("DB") || t.startsWith("DL")),
+        uTurns: ["U", "U2", "U'", "U2'"],
+        stages: [
+          { title: "Ngôi sao: 5 cạnh mặt dưới", slots: of("Dl"),
+            explanation: "Từng viên một: IDA* chỉ với các mặt quanh ô đích và quanh viên, pattern database cho chính " +
+                         "viên đó và cho từng cặp viên đã xong — để không phá chúng." },
+          { title: "5 góc mặt dưới", slots: of("Dll"), explanation: "Như trên. Góc là viên 3 màu: bảng của nó tính cả 3 hướng xoay." },
+          { title: "5 cạnh lớp thứ hai", slots: of("ll"),
+            explanation: "Như trên; viên nào kẹt ở xa thì được đưa lên lớp U trước rồi mới chèn xuống." },
+          { title: "Vòng giữa: 5 góc và 10 cạnh", slots: around(["llu", "lu"], ["DR", "DBR", "B", "DBL", "DL"]),
+            explanation: "Như trên, quanh mỗi mặt của vòng dưới lần lượt." },
+          { title: "Vòng trên: 5 góc và 5 cạnh", slots: around(["luu", "uu"], UPPER), explanation: "Như trên, quanh mỗi mặt của vòng trên lần lượt." },
+          { title: "Lớp cuối — 5 cạnh", last: true,
+            explanation: "Máy tự tìm các commutator [X, Y] = X Y X⁻¹ Y⁻¹ chỉ đụng lớp U (X và Y chung đúng một ô ⇒ đổi " +
+                         "vòng 3 viên), rồi BFS trên các công thức đó: ít công thức nhất." },
+          { title: "Lớp cuối — 5 góc", last: true,
+            explanation: "Như trên, chỉ với các công thức không đụng tới cạnh lớp U: 3-cycle góc và cặp góc xoay ngược nhau." },
+        ],
+        lastLayer: [llGoal(edges, { use: (m) => touches(m, edges) }),
+                    llGoal(corners, { use: (m) => touches(m, corners) && !touches(m, edges) })],
+      };
+      void SAME;
+      K = kit(X);
+      return K;
+    }
+    return { solve: (p) => setupMega().solve(p), lastLayerReach: () => setupMega().lastLayerReach() };
+  })();
+
+  // -- 4x4x4 --------------------------------------------------------------------------------------
+  /*
+   * Layer by layer too, after the centres. No fixed centre: the frame is the one where
+   * the down-back-left corner is home (as on the 2x2), which also fixes every face's
+   * colour. The centres come first, as colour sets — four white centres are as good as
+   * each other: the coordinate is *which* slots hold white pieces (C(24,4) = 10,626
+   * values). U and D first, then the four side colours with moves that never take a
+   * centre off U or D (outer turns, the two inner horizontal slices), with exact tables
+   * over pairs of colours (900,900 entries each).
+   * Then the D layer, the middle wings and the last layer, keeping the centres' colours.
+   * Parity: 3-cycles (commutators) are even permutations. When the last layer's wings
+   * are in an odd permutation — the 4x4's famous "OLL parity", impossible on a 3x3 —
+   * only an odd algorithm helps: known parity algorithms are offered as macros too, and
+   * kept only if the machine checks they stay in the U layer.
+   */
+  const cube4 = (() => {
+    let K = null;
+    function setup4() {
+      if (K) return K;
+      const puzzle = P.cube(4);
+      const outer = ["U", "R", "F", "D", "L", "B"], inner = outer.map((f) => "2" + f), wide = outer.map((f) => f + "w");
+      const turnsOf = (f) => [f, f + "2", f + "'"];
+      const search = [...outer, ...inner].flatMap(turnsOf);
+      const tokens = [...search, ...wide.flatMap(turnsOf)];
+      const model = pieceModel(puzzle, tokens), slots = model.slots;
+      const colour = slots.map((s) => puzzle.pieces[s.piece].faces.find((f) => f.color).color);
+      const faces = slots.map((s) => puzzle.pieces[s.piece].faces.filter((f) => f.color).map((f) => f.color));
+      const centres = slots.map((_, j) => j).filter((j) => slots[j].k === 1);
+      const all = subsetCoordinate(model, centres, 4);
+      const side = centres.filter((j) => colour[j] !== "U" && colour[j] !== "D");
+      const sideCoord = subsetCoordinate(model, side, 4);
+      const setOf = (coord, c) => {
+        const group = new Set(centres.filter((j) => colour[j] === c));
+        return { name: c, coord, group, home: coord.encode(solvedState(model), group) };
+      };
+      const keep = outer.map((c) => setOf(all, c));
+      const pieces = (pred) => slots.map((_, j) => j).filter((j) => slots[j].k > 1 && pred(faces[j]));
+      const has = (f) => (fs) => fs.includes(f);
+      const dEdges = pieces((fs) => fs.length === 2 && fs.includes("D"));
+      const dCorners = pieces((fs) => fs.length === 3 && fs.includes("D"));
+      const mid = pieces((fs) => fs.length === 2 && !fs.includes("U") && !fs.includes("D"));
+      const uSlots = pieces(has("U"));
+      const ui = (k) => uSlots.map((j, i) => (slots[j].k === k ? i : -1)).filter((i) => i >= 0);
+      const wings = ui(2), corners = ui(3);
+      const ref = slots.findIndex((s) => s.k === 3 && s.center.every((x) => x < 0));
+      const X = {
+        puzzle, tokens, model, faces, uSlots, colour, avoid: ["D"], allFaces: outer, order: 4, fixed: [],
+        sets: keep,
+        // a face's moves: its outer turn and the inner slice next to it
+        faceTokens: (f) => [...turnsOf(f), ...turnsOf("2" + f)].map((t) => model.index[t]),
+        early: () => false,
+        frame: (p) => transpose(p.rot[slots[ref].piece]),
+        macroTokens: search,
+        uTurns: ["U", "U2", "U'"],
+        knownAlgs: [
+          "Rw2 B2 U2 Lw U2 Rw' U2 Rw U2 F2 Rw F2 Lw' B2 Rw2",       // OLL parity: flips one edge pair
+          "2R2 U2 2R2 Uw2 2R2 Uw2",                                  // PLL parity: swaps two edge pairs
+        ],
+        stages: [
+          { title: "Tâm trắng và vàng", sets: [setOf(all, "U"), setOf(all, "D")], tables: [["U"], ["D"]], tokens: search,
+            explanation: "Tâm cùng màu như nhau: toạ độ là tập 4 ô đang chứa màu đó (C(24,4) = 10.626 giá trị). IDA* với " +
+                         "một bảng khoảng cách cho mỗi màu." },
+          { title: "Tâm 4 mặt bên", sets: [setOf(sideCoord, "F"), setOf(sideCoord, "B"), setOf(sideCoord, "R"), setOf(sideCoord, "L")],
+            tables: [["F", "B"], ["R", "L"]], tokens: [...outer, "2U", "2D"].flatMap(turnsOf),
+            explanation: "Chỉ dùng các nước không đưa tâm nào ra khỏi mặt trên/dưới (xoay mặt ngoài, hai lát ngang ở giữa). " +
+                         "Hai bảng chính xác cho từng cặp màu đối diện, mỗi bảng 900.900 ô." },
+          { title: "Lớp dưới: 8 cạnh và 4 góc", slots: [...dEdges, ...dCorners],
+            explanation: "Từng viên một bằng IDA*, giữ nguyên màu các tâm (bảng của từng tập màu) và các viên đã xong." },
+          { title: "8 cạnh lớp giữa", slots: mid, explanation: "Như trên; viên kẹt ở xa được đưa lên lớp U trước." },
+          { title: "Lớp cuối — góc (và tính chẵn lẻ của cạnh)", last: true,
+            explanation: "Commutator do máy tự tìm, cộng hai công thức parity của 4x4: BFS cho góc vào chỗ, đồng thời đưa " +
+                         "hoán vị các cạnh về chẵn — nếu lẻ (“OLL parity”), chỉ công thức parity mới sửa được." },
+          { title: "Lớp cuối — 8 cạnh", last: true,
+            explanation: "Các 3-cycle cạnh thuần (không đụng góc), tìm bằng BFS: ít công thức nhất." },
+        ],
+        lastLayer: [
+          llGoal(corners, { key: (st) => corners.map((i) => st.piece[i] * 4 + st.ori[i]).join(",") + "|" + permParity(wings.map((i) => st.piece[i])),
+                            done: (st) => corners.every((i) => st.piece[i] === i && st.ori[i] === 0) && !permParity(wings.map((i) => st.piece[i])),
+                            use: () => true }),
+          llGoal(wings, { use: (m) => touches(m, wings) && !touches(m, corners) }),
+        ],
+      };
+      K = kit(X);
+      return K;
+    }
+    return { solve: (p) => setup4().solve(p), lastLayerReach: () => setup4().lastLayerReach() };
   })();
 
   // -- Mirror: the 3x3 engine on virtual colours ------------------------------------------------
@@ -1024,7 +1207,7 @@ const TwistySolver = (() => {
    * rotation: a U turn spins that centre while the frame of the six centres stays put.
    * (A centre's spin is not seen by the 54 facelets, nor by Twisty's isSolved.)
    */
-  const ENGINES = { mirror: "cube3", sq1: "twisty", megaminx: "twisty" };
+  const ENGINES = { mirror: "cube3", sq1: "twisty", megaminx: "twisty", "444": "twisty" };
   let cube3Shadow = null;
 
   /** {facelets, frame}: the puzzle as a 3x3 held with its centres home (frame = Q). */
@@ -1050,6 +1233,7 @@ const TwistySolver = (() => {
   function solve(id, puzzle) {
     if (id === "sq1") return square1.solve(puzzle);
     if (id === "megaminx") return megaminx.solve(puzzle);
+    if (id === "444") return cube4.solve(puzzle);
     const started = Date.now();
     const solver = setup(id), Q = frameOf(solver, puzzle);
     let state = readState(solver.stages[0].model, puzzle, Q);
@@ -1108,7 +1292,7 @@ const TwistySolver = (() => {
   }
 
   return { pieceModel, readState, solvedState, move, orbits, rank, unrank, solve, canSolve, engineOf, distanceCounts,
-           countPositions, setup, cube3View, fromCube3, toPlayerFrame, square1, megaminx };
+           countPositions, setup, cube3View, fromCube3, toPlayerFrame, square1, megaminx, cube4 };
 })();
 
 if (typeof module !== "undefined") module.exports = TwistySolver;

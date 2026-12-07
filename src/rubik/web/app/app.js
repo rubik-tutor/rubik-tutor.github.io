@@ -789,8 +789,7 @@
     $("twistyNote").textContent = solvable
       ? "“Giải” tìm lời giải bằng máy (chạy ngầm, không làm đứng trang). “Tua ngược” chỉ đi lại các nước đã " +
         "xoay theo thứ tự ngược — một phép nghịch đảo, không phải bộ giải."
-      : "Bộ giải cho khối này đang được viết. Hiện có “Tua ngược”: đi lại các nước đã xoay theo thứ tự ngược — " +
-        "một phép nghịch đảo, không phải bộ giải.";
+      : "Khối này chưa có bộ giải. “Tua ngược” đi lại các nước đã xoay theo thứ tự ngược — một phép nghịch đảo.";
   }
 
   // -- solving the other puzzles -------------------------------------------------------------
