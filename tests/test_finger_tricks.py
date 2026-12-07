@@ -145,16 +145,23 @@ def test_converting_between_units_keeps_the_speed_and_stays_in_range():
     assert out == [120, 120, 30, 120, 3, 500, 125]
 
 
-def test_a_beat_per_move_clicks_on_every_move_after_four_lead_in_beats():
+@pytest.mark.parametrize("value, unit", [(120, "move"), (500, "move"), (40, "move"), (30, "seq"), (3, "seq")])
+def test_every_drill_starts_with_a_3_2_1_countdown_one_count_a_second(value, unit):
+    # Whatever the tempo: three counts a second apart, the first move one second after "1".
+    ev = js(f"return F.drillSchedule({value}, {json.dumps(unit)}, 4, 1).events;")
+    assert [(e["t"], e["click"], e["count"]) for e in ev[:3]] == [(0, "lead", 3), (1000, "lead", 2), (2000, "lead", 1)]
+    assert ev[3]["t"] == 3000 and ev[3]["k"] == 0
+
+
+def test_a_beat_per_move_clicks_on_every_move_after_the_countdown():
     out = js("return F.drillSchedule(120, 'move', 4, 2);")
     ev = out["events"]
-    assert [e["click"] for e in ev[:4]] == ["lead"] * 4
-    moves = ev[4:]
-    assert [e["t"] for e in moves] == [2000 + 500 * i for i in range(8)]
+    moves = ev[3:]
+    assert [e["t"] for e in moves] == [3000 + 500 * i for i in range(8)]
     assert [e["k"] for e in moves] == [0, 1, 2, 3, 0, 1, 2, 3]
     assert [e["rep"] for e in moves] == [1, 1, 1, 1, 2, 2, 2, 2]
     assert [e["click"] for e in moves] == ["accent", "beat", "beat", "beat"] * 2
-    assert out["end"] == 6000
+    assert out["end"] == 7000
 
 
 def test_a_beat_per_sequence_clicks_once_and_spreads_the_moves_over_the_beat():
@@ -162,12 +169,11 @@ def test_a_beat_per_sequence_clicks_once_and_spreads_the_moves_over_the_beat():
     # (the same 120 moves a minute as above, but the learner times the whole sequence).
     out = js("return F.drillSchedule(30, 'seq', 4, 2);")
     ev = out["events"]
-    assert [(e["t"], e["click"]) for e in ev[:2]] == [(0, "lead"), (2000, "lead")]
-    moves = ev[2:]
-    assert [e["t"] for e in moves] == [4000 + 500 * i for i in range(8)]
+    moves = ev[3:]
+    assert [e["t"] for e in moves] == [3000 + 500 * i for i in range(8)]
     assert [e["click"] for e in moves] == ["accent", None, None, None] * 2
     assert [e["k"] for e in moves] == [0, 1, 2, 3, 0, 1, 2, 3]
-    assert out["end"] == 8000
+    assert out["end"] == 7000
 
 
 @pytest.mark.parametrize("value, unit, n, verdict, expected", [

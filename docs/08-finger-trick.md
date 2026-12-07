@@ -65,7 +65,8 @@ Tám nguyên tắc. Quan trọng nhất là ba điều:
 Tốc độ đo bằng **TPS**: số nước mỗi giây. Có bốn giai đoạn:
 
 1. **Đúng ngón.** Bắt đầu ở 60 nước/phút, tức một nước mỗi giây, và làm đúng mà không nhìn tay.
-2. **Theo nhịp.** Máy đếm nhịp đếm vào 4 tiếng, rồi mỗi tiếng tích là một nước. Tiếng cao đánh
+2. **Theo nhịp.** Máy đếm ngược 3 – 2 – 1, mỗi giây một số và không phụ thuộc tốc độ, để bạn kịp
+   đặt tay lên khối. Một giây sau số 1, mỗi tiếng tích là một nước. Tiếng cao đánh
    dấu đầu chuỗi. Bạn làm theo trên khối thật, khối 3D có thể làm theo. Hết lượt, bạn tự chấm:
 
    | Bạn thấy | Nhịp lần sau |
@@ -83,7 +84,7 @@ Tốc độ đo bằng **TPS**: số nước mỗi giây. Có bốn giai đoạn
      nhảy 5.
    - **Chuỗi/phút:** mỗi tiếng tích là *cả chuỗi*, và các nước được chia đều giữa hai tiếng tích
      (khối 3D làm đúng như vậy). Đây là cách luyện khi chuỗi đã thuộc tay: bạn canh cả chuỗi như
-     một động tác. Đếm vào chỉ 2 tiếng, vì mỗi tiếng đã dài. Nút −/+ nhảy 1.
+     một động tác. Nút −/+ nhảy 1.
 
    Bên dưới, hai cách là cùng một tốc độ: 30 chuỗi/phút của `R U R' U'` = 120 nước/phút. Kỷ lục
    luôn lưu theo nước/phút, nên đổi đơn vị không làm mất gì.

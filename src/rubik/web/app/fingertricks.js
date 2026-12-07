@@ -228,20 +228,26 @@ const FingerTricks = (() => {
   /**
    * The timeline of a drill: `reps` runs of an n-move sequence at `value` in `unit`.
    * events: {t (ms from the start), click ("lead" | "accent" | "beat" | null), k (move
-   * index, -1 for a lead-in beat), rep (1-based)}; end: when the last beat is over.
-   * The lead-in is 4 beats, or 2 when a beat is a whole sequence (they are long).
+   * index, -1 during the countdown), rep (1-based), count (3, 2, 1 during the countdown)};
+   * end: when the last beat is over.
+   *
+   * Every drill starts with the same countdown, "3, 2, 1", one count a second, whatever
+   * the tempo: time to put the hands on the cube; the first move comes one second after
+   * "1". (A count-in at the tempo would be a blur at 500 moves a minute, and 8 seconds
+   * long at 15 sequences a minute.)
    */
+  const COUNTDOWN = 3, COUNT_MS = 1000;
   function drillSchedule(value, unit, n, reps) {
-    const gap = 60000 / value, seq = unit === "seq", lead = seq ? 2 : 4;
+    const gap = 60000 / value, seq = unit === "seq", start = COUNTDOWN * COUNT_MS;
     const events = [];
-    for (let i = 0; i < lead; i++) events.push({ t: Math.round(i * gap), click: "lead", k: -1, rep: 0 });
+    for (let i = 0; i < COUNTDOWN; i++) events.push({ t: i * COUNT_MS, click: "lead", k: -1, rep: 0, count: COUNTDOWN - i });
     for (let r = 0; r < reps; r++) {
       for (let k = 0; k < n; k++) {
-        const beat = seq ? lead + r + k / n : lead + r * n + k;
-        events.push({ t: Math.round(beat * gap), click: k === 0 ? "accent" : seq ? null : "beat", k, rep: r + 1 });
+        const beat = seq ? r + k / n : r * n + k;
+        events.push({ t: Math.round(start + beat * gap), click: k === 0 ? "accent" : seq ? null : "beat", k, rep: r + 1 });
       }
     }
-    return { events, end: Math.round((lead + (seq ? reps : reps * n)) * gap) };
+    return { events, end: Math.round(start + (seq ? reps : reps * n) * gap) };
   }
 
   /** The level of a speed in turns per second. */
