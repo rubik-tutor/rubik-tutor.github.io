@@ -354,7 +354,7 @@ const Puzzles = (() => {
               "bị chặn vì một góc nằm vắt qua; bấm U thêm lần nữa (90°) thì được.",
               "Đây là “luật chặn” duy nhất trong mô hình: kiểm tra trên các đỉnh thật của từng viên."],
       method: "Người mới: đưa về hình vuông trước (cube shape), rồi xếp góc và cạnh lớp trên/dưới, cuối cùng sửa " +
-              "lớp giữa và parity.",
+              "lớp giữa và parity. Nút “Giải” cũng đi đúng hai bước đó: hình dạng trước, màu sau.",
       notation: ["(x, y): xoay lớp trên x nấc và lớp dưới y nấc (mỗi nấc 30°, chiều kim đồng hồ khi nhìn vào mặt " +
                  "đó). “/”: xoay nửa bên phải 180°. Lịch sử nước đi ghi (3, -1) là U3 D'."] },
   ];

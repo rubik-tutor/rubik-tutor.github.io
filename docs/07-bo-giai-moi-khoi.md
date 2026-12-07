@@ -120,3 +120,31 @@ Python mà không cần xoay cả khối.
 
 Test chậm (`-m slow`) giải Mirror đã xáo (kể cả sau `x M y'`) bằng bộ giải hai pha của Python,
 dịch nước về, áp lên Mirror và kiểm tra `isSolved()`.
+
+## 9. Square-1 — khi chính các ô cũng thay đổi
+
+Mô hình viên ở mục 1 cần các ô đứng yên, nhưng Square-1 đổi hình nên ô của nó cũng thay đổi.
+Vì vậy nó có mô hình riêng, theo Jaap Scherphuis: mỗi lớp trên/dưới gồm **12 nấc 30°**, viên
+góc chiếm 2 nấc và viên cạnh chiếm 1. Thêm 1 bit cho lớp giữa (đã lật hay chưa). Nấc `s` trải
+từ góc phương vị `15° + 30°·s`. Nước "/" xoay nửa gồm các nấc 9, 10, 11, 0, 1, 2. Nó chỉ hợp
+lệ khi cả hai lớp đều có một viên **bắt đầu** ở nấc 3 và nấc 9, và nó đưa nấc `s` ở trên xuống
+nấc `11 − s` ở dưới. Test so mô hình nấc với mô hình hình học sau từng nước của một chuỗi xáo
+trộn thật.
+
+Bộ giải chạy hai pha, đếm theo số lần "/":
+
+1. **Về hình lập phương:** BFS trên "xoay hai lớp rồi /", dừng ở hình lập phương đầu tiên mà
+   pha 2 giải được.
+2. **Xếp màu trong hình lập phương:** IDA* chỉ dùng các nước giữ hình lập phương, với hai
+   pattern database: thứ tự 8 góc và thứ tự 8 cạnh. Mỗi bảng có `8! · 9 · 2` ô (9 cách lệch
+   của hai lớp, 2 trạng thái của lớp giữa). Bảng được điền **ngược** từ "đã giải, chỉ còn
+   thiếu một lần xoay lớp": vị trí X cách đích xa hơn Y một lần "/" nếu X là một cách xoay
+   lớp của `/(Y)`.
+
+**Parity — vì sao pha 1 phải cẩn thận.** Trong hình lập phương, xoay một lớp 90° hoán vị vòng
+4 góc **và** 4 cạnh, còn "/" đổi chỗ 2 + 2 viên. Như vậy tính chẵn lẻ của góc và của cạnh luôn
+đổi **cùng nhau**. Một khối hình lập phương chỉ bị đổi chỗ hai cạnh nằm ngoài tầm với của pha
+2. Pha 1 vì thế phải nhắm tới hình lập phương với **đúng parity**. Các trạng thái "hình +
+parity" mà pha 2 giải được không suy ra bằng tay mà được **tính**: đó là những trạng thái mà
+các nước của pha 2 đi tới được từ trạng thái đã giải. Kết quả là đúng 9 trạng thái, một cho
+mỗi cách lệch của hai lớp.

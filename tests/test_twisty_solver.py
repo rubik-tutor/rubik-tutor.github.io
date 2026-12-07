@@ -211,3 +211,47 @@ def test_mirror_is_solved_by_the_two_phase_solver():
             return p.isSolved();
         """)
         assert solved
+
+
+# -- Square-1: its own model, because it changes shape ----------------------------------------------
+def test_square1_slot_model_moves_like_the_geometric_model():
+    # Each layer as 12 slots of 30° (a corner fills two). Random legal sequences: the
+    # slot model must read the same as the geometry after every move.
+    out = js("""
+        const def = P.LIST.find(d => d.id === 'sq1'), p = def.build(), Q = S.square1;
+        const tokens = [...def.scramble(p, rand), "U'", 'D2', 'U-4', 'D5'];
+        let st = Q.read(p), agree = 0;
+        for (const t of tokens) {
+            p.apply(t); st = Q.applyToken(st, t);
+            if (JSON.stringify(Q.read(p)) === JSON.stringify(st)) agree++; else return ['differ at', t];
+        }
+        return [agree, tokens.length, tokens.filter(t => t === '/').length];
+    """)
+    assert out[0] == out[1] and out[2] == 12
+
+
+def test_square1_solved_in_two_phases_shape_then_colours():
+    out = solve_scrambles("sq1", count=6)
+    for solved, length, steps, optimal in out:
+        assert solved
+        assert not optimal
+    assert all(len(steps) >= 1 for _, _, steps, _ in out)
+
+
+def test_square1_phase_one_ends_in_cube_shape_with_the_right_parity():
+    # In cube shape, the moves that keep it (turns by 90°, slashes that keep the
+    # square) can never change the corners' permutation parity without the edges'.
+    # So phase 1 must reach the cube shape *with the right parity*, not just any cube.
+    out = js("""
+        const def = P.LIST.find(d => d.id === 'sq1'), res = [];
+        for (let k = 0; k < 6; k++) {
+            const p = def.build();
+            def.scramble(p, rand).forEach(t => p.apply(t));
+            const sol = S.solve('sq1', p);
+            sol.steps[0].moves.forEach(t => p.apply(t));
+            const st = S.square1.read(p);
+            res.push([S.square1.isCube(st), S.square1.phase2Solvable(st)]);
+        }
+        return res;
+    """)
+    assert out == [[True, True]] * 6

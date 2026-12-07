@@ -359,6 +359,308 @@ const TwistySolver = (() => {
     throw new Error("no move " + name + " in this frame");
   }
 
+  // -- Square-1: its own model, because it changes shape --------------------------------------
+  /*
+   * The piece model above needs slots that stay put; a Square-1's slots depend on its
+   * shape. So it gets the classic model of its own (Jaap Scherphuis): each of the top and
+   * bottom layers is 12 slots of 30°, a corner filling two and an edge one, plus one bit
+   * for the middle layer (turned or not). Slot s spans azimuths 15° + 30°·s .. +30°.
+   * "/" turns the half of slots 9, 10, 11, 0, 1, 2 (between the cut at 285° and 105°),
+   * legal when a piece starts at slots 3 and 9 of both layers; it sends top slot s to
+   * bottom slot 11 - s and back.
+   *
+   * Two phases (Jaap's), counting slashes:
+   *   1. reach the cube shape — with the right parity (see below) — by breadth-first
+   *      search over "turn the layers, then /";
+   *   2. in cube shape, IDA* over the moves that keep it, with two pattern databases:
+   *      corners (8! orders · 9 alignments of the layers · the middle) and edges, the same.
+   * Parity: in cube shape a 90° turn of a layer cycles 4 corners AND 4 edges, a slash
+   * swaps 2 + 2: corners and edges change parity together. A cube-shaped Square-1 with
+   * just two edges swapped is out of phase 2's reach: phase 1 must aim for a cube shape
+   * whose parity can be solved. Which ones those are is not reasoned out by hand but
+   * computed: the shapes-with-parity that phase-2 moves reach from solved.
+   */
+  const square1 = (() => {
+    const HALF = [9, 10, 11, 0, 1, 2];
+    const isStart = (L, s) => L[s] !== L[(s + 11) % 12];
+    const isCorner = (label) => label < 8;
+    let labels = null;    // geometric piece index -> label: corners 0-7, edges 8-15 (solved order)
+
+    function rawRead(puzzle) {
+      const top = new Array(12).fill(-1), bot = new Array(12).fill(-1);
+      const slice = puzzle.moves["/"].axis;
+      let mid = 0;
+      puzzle.pieces.forEach((pc, i) => {
+        const c = matVec(puzzle.rot[i], pc.center);
+        if (Math.abs(c[1]) < 0.5) {                       // a middle half: has it turned over?
+          if (dot(pc.center, slice) > 0 && puzzle.rot[i][1][1] < 0) mid = 1;
+          return;
+        }
+        const w = pc.faces.filter((f) => f.color !== null).length === 3 ? 2 : 1;
+        const az = Math.atan2(c[2], c[0]) * 180 / Math.PI;
+        const start = ((Math.round((az - 15 * w - 15) / 30) % 12) + 12) % 12;
+        const layer = c[1] > 0 ? top : bot;
+        for (let k = 0; k < w; k++) layer[(start + k) % 12] = i;
+      });
+      return { top, bot, mid };
+    }
+
+    function read(puzzle) {
+      if (!labels) {
+        const solved = rawRead(new T.Puzzle(puzzle.def));
+        labels = new Map();
+        let corner = 0, edge = 8;
+        for (const L of [solved.top, solved.bot]) {
+          for (let s = 0; s < 12; s++) {
+            if (!isStart(L, s)) continue;
+            labels.set(L[s], L[(s + 1) % 12] === L[s] ? corner++ : edge++);
+          }
+        }
+      }
+      const raw = rawRead(puzzle);
+      return { top: raw.top.map((i) => labels.get(i)), bot: raw.bot.map((i) => labels.get(i)), mid: raw.mid };
+    }
+
+    /** Turn the top by a slots and the bottom by b (both towards larger azimuths). */
+    function turn(st, a, b) {
+      const top = new Array(12), bot = new Array(12);
+      for (let s = 0; s < 12; s++) { top[(s + a + 120) % 12] = st.top[s]; bot[(s + b + 120) % 12] = st.bot[s]; }
+      return { top, bot, mid: st.mid };
+    }
+    const canSlash = (st) => isStart(st.top, 3) && isStart(st.top, 9) && isStart(st.bot, 3) && isStart(st.bot, 9);
+    function slash(st) {
+      const top = st.top.slice(), bot = st.bot.slice();
+      for (const s of HALF) { top[s] = st.bot[11 - s]; bot[s] = st.top[11 - s]; }
+      return { top, bot, mid: st.mid ^ 1 };
+    }
+    /** Tokens of the app: U3 turns the top 3 slots up the azimuths; D turns the other way. */
+    function applyToken(st, token) {
+      if (token === "/") return slash(st);
+      const m = /^([UD])(-?\d+)?('?)$/.exec(token);
+      const k = (m[2] ? parseInt(m[2], 10) : 1) * (m[3] ? -1 : 1);
+      return m[1] === "U" ? turn(st, k, 0) : turn(st, 0, -k);
+    }
+    function tokensOf(a, b) {
+      const out = [];
+      if (a % 12) out.push(T.formatToken("U", T.shortest(a, 12), "signed"));
+      if (b % 12) out.push(T.formatToken("D", T.shortest(-b, 12), "signed"));
+      return out;
+    }
+
+    /** Alignment of a cube-shaped layer: s0 with corners at s0 + 3k, edges at s0 + 2 + 3k; or -1. */
+    function align(L) {
+      for (let s0 = 0; s0 < 3; s0++) {
+        let ok = true;
+        for (let k = 0; k < 4 && ok; k++) {
+          const s = s0 + 3 * k;
+          ok = isCorner(L[s]) && isStart(L, s) && L[(s + 1) % 12] === L[s] && !isCorner(L[(s + 2) % 12]);
+        }
+        if (ok) return s0;
+      }
+      return -1;
+    }
+    const isCube = (st) => align(st.top) >= 0 && align(st.bot) >= 0;
+
+    // -- phase 1: shape and parity --
+    function key(st) {
+      let shape = "";
+      const list = [];
+      for (const L of [st.top, st.bot]) {
+        for (let s = 0; s < 12; s++) {
+          shape += isCorner(L[s]) ? (isStart(L, s) ? "a" : "b") : "e";
+          if (isStart(L, s)) list.push(L[s]);
+        }
+      }
+      let parity = 0;
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (list[j] < list[i]) parity ^= 1;
+      return shape + parity;
+    }
+    /** Turns (a, b) after which "/" is legal: a boundary at slots 3 and 9 of both layers. */
+    function slashTurns(st) {
+      const as = [], bs = [];
+      for (let a = 0; a < 12; a++) if (isStart(st.top, (15 - a) % 12) && isStart(st.top, (21 - a) % 12)) as.push(a);
+      for (let b = 0; b < 12; b++) if (isStart(st.bot, (15 - b) % 12) && isStart(st.bot, (21 - b) % 12)) bs.push(b);
+      return as.flatMap((a) => bs.map((b) => [a, b]));
+    }
+
+    const SOLVED = { top: null, bot: null, mid: 0 };
+    let goal = null;      // keys of the cube-shaped positions phase 2 can solve
+    function goalKeys() {
+      if (goal) return goal;
+      const start = solvedLabels();
+      goal = new Map([[key(start), start]]);
+      const queue = [start];
+      while (queue.length) {
+        const st = queue.pop();
+        const next = [];
+        for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) next.push(turn(st, a, b));
+        if (canSlash(st)) { const z = slash(st); if (isCube(z)) next.push(z); }
+        for (const n of next) if (!goal.has(key(n))) { goal.set(key(n), n); queue.push(n); }
+      }
+      return goal;
+    }
+    const phase2Solvable = (st) => isCube(st) && goalKeys().has(key(st));
+
+    function solvedLabels() {
+      if (!SOLVED.top) {
+        const p = P.square1(), st = read(p);
+        SOLVED.top = st.top; SOLVED.bot = st.bot;
+      }
+      return { top: SOLVED.top.slice(), bot: SOLVED.bot.slice(), mid: 0 };
+    }
+
+    /** Fewest slashes to a phase-2 cube shape: breadth-first over "(a, b) /". */
+    function phase1(start) {
+      if (phase2Solvable(start)) return { path: [], state: start };
+      const seen = new Set([key(start)]);
+      let frontier = [{ st: start, path: [] }];
+      while (frontier.length) {
+        const next = [];
+        for (const { st, path } of frontier) {
+          for (const [a, b] of slashTurns(st)) {
+            const z = slash(turn(st, a, b)), k = key(z);
+            if (seen.has(k)) continue;
+            seen.add(k);
+            const p = [...path, [a, b]];
+            if (phase2Solvable(z)) return { path: p, state: z };
+            next.push({ st: z, path: p });
+          }
+        }
+        frontier = next;
+      }
+      throw new Error("Square-1: no cube shape reachable");
+    }
+
+    // -- phase 2: in cube shape --
+    // Coordinates: c = rank of the corners' order, e = the edges', p = 3·align(top) +
+    // align(bottom), mid. Every turn or slash permutes the 8 corner positions in a way
+    // that depends only on p: computed once on a template.
+    let P2 = null;
+    function encode(st) {
+      const at = align(st.top), ab = align(st.bot), cs = [], es = [];
+      for (const [L, s0] of [[st.top, at], [st.bot, ab]]) {
+        for (let k = 0; k < 4; k++) { cs.push(L[(s0 + 3 * k) % 12]); es.push(L[(s0 + 2 + 3 * k) % 12] - 8); }
+      }
+      return { c: rank(cs), e: rank(es), p: 3 * at + ab, mid: st.mid };
+    }
+    function template(p) {      // position i holds label i
+      const at = Math.floor(p / 3), ab = p % 3, top = new Array(12), bot = new Array(12);
+      [[top, at, 0], [bot, ab, 4]].forEach(([L, s0, off]) => {
+        for (let k = 0; k < 4; k++) {
+          L[(s0 + 3 * k) % 12] = L[(s0 + 3 * k + 1) % 12] = off + k;
+          L[(s0 + 3 * k + 2) % 12] = 8 + off + k;
+        }
+      });
+      return { top, bot, mid: 0 };
+    }
+    function phase2() {
+      if (P2) return P2;
+      const tables = new Map();
+      const tableFor = (pi) => {        // perm rank -> rank after moving position i to pi[i]
+        const k = pi.join(",");
+        if (!tables.has(k)) {
+          const t = new Int32Array(FACT[8]), out = new Array(8);
+          for (let r = 0; r < FACT[8]; r++) {
+            const arr = unrank(r, 8);
+            for (let i = 0; i < 8; i++) out[pi[i]] = arr[i];
+            t[r] = rank(out);
+          }
+          tables.set(k, t);
+        }
+        return tables.get(k);
+      };
+      const effect = (st2) => {
+        if (!isCube(st2)) return null;
+        const at = align(st2.top), ab = align(st2.bot), cpi = new Array(8), epi = new Array(8);
+        [[st2.top, at, 0], [st2.bot, ab, 4]].forEach(([L, s0, off]) => {
+          for (let k = 0; k < 4; k++) { cpi[L[(s0 + 3 * k) % 12]] = off + k; epi[L[(s0 + 2 + 3 * k) % 12] - 8] = off + k; }
+        });
+        return { c: tableFor(cpi), e: tableFor(epi), p: 3 * at + ab };
+      };
+      const turns = [], slashes = [];
+      for (let p = 0; p < 9; p++) {
+        const t = template(p);
+        turns.push([]);
+        for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) turns[p].push({ a, b, ...effect(turn(t, a, b)) });
+        slashes.push(canSlash(t) ? effect(slash(t)) : null);
+      }
+      const solved = encode(solvedLabels());
+      const idx = (x, p, mid) => (x * 9 + p) * 2 + mid;
+      // Distances in slashes, backwards from "solved up to a final turn": a position X is
+      // one slash further than Y when X is any turn of slash(Y).
+      const fill = (kind) => {
+        const dist = new Uint8Array(FACT[8] * 18).fill(255);
+        let frontier = [];
+        for (const r of turns[solved.p]) {
+          const j = idx(r[kind][solved[kind]], r.p, 0);
+          if (dist[j] === 255) { dist[j] = 0; frontier.push(j); }
+        }
+        for (let d = 0; frontier.length; d++) {
+          const next = [];
+          for (const j of frontier) {
+            const mid = j % 2, p = Math.floor(j / 2) % 9, x = Math.floor(j / 18), sl = slashes[p];
+            if (!sl) continue;
+            const z = sl[kind][x];
+            for (const r of turns[sl.p]) {
+              const k = idx(r[kind][z], r.p, mid ^ 1);
+              if (dist[k] === 255) { dist[k] = d + 1; next.push(k); }
+            }
+          }
+          frontier = next;
+        }
+        return dist;
+      };
+      P2 = { turns, slashes, solved, idx, cdist: fill("c"), edist: fill("e") };
+      return P2;
+    }
+
+    function phase2Search(st) {
+      const { turns, slashes, solved, idx, cdist, edist } = phase2();
+      const start = encode(st), path = [];
+      let last = null;
+      const finish = (c, e, p, mid) => (mid === 0 ? turns[p].find((r) => r.c[c] === solved.c && r.e[e] === solved.e && r.p === solved.p) : null);
+      const dfs = (c, e, p, mid, left, first) => {
+        const h = Math.max(cdist[idx(c, p, mid)], edist[idx(e, p, mid)]);
+        if (h === 0) { const f = finish(c, e, p, mid); if (f) { last = f; return true; } }
+        if (h > left || left === 0) return false;
+        for (const r of turns[p]) {
+          if (!first && r.a === 0 && r.b === 0) continue;     // "/ /" undoes itself
+          const sl = slashes[r.p];
+          if (!sl) continue;
+          path.push([r.a, r.b]);
+          if (dfs(sl.c[r.c[c]], sl.e[r.e[e]], sl.p, mid ^ 1, left - 1, false)) return true;
+          path.pop();
+        }
+        return false;
+      };
+      for (let bound = 0; bound <= 30; bound++) if (dfs(start.c, start.e, start.p, start.mid, bound, true)) return { path, last: [last.a, last.b] };
+      throw new Error("Square-1: phase 2 found nothing");
+    }
+
+    function solve(puzzle) {
+      const started = Date.now();
+      const st = read(puzzle);
+      const one = phase1(st), two = phase2Search(one.state);
+      const tokens = (path) => path.flatMap(([a, b]) => [...tokensOf(a, b), "/"]);
+      const m1 = tokens(one.path), m2 = [...tokens(two.path), ...tokensOf(...two.last)];
+      const steps = [];
+      if (m1.length) {
+        steps.push({ title: `Pha 1 — về hình lập phương: ${one.path.length} lần “/”`, moves: m1,
+                     explanation: "Tìm theo chiều rộng (BFS) trên các hình dạng: ít lần “/” nhất để khối thành hình " +
+                                  "lập phương, và đúng “parity” để pha 2 giải được. " + P.square1Text(m1) });
+      }
+      if (m2.length) {
+        steps.push({ title: `Pha 2 — xếp màu, giữ hình lập phương: ${two.path.length} lần “/”`, moves: m2,
+                     explanation: "IDA* chỉ dùng các nước giữ hình lập phương, với hai pattern database: thứ tự 8 góc " +
+                                  "và thứ tự 8 cạnh (mỗi bảng 8! · 9 cách lệch lớp · lớp giữa). " + P.square1Text(m2) });
+      }
+      const moves = [...m1, ...m2];
+      return { steps, moves, count: moves.length, optimal: false, seconds: (Date.now() - started) / 1000 };
+    }
+
+    return { read, applyToken, isCube, phase2Solvable, solve, goalKeys };
+  })();
+
   // -- Mirror: the 3x3 engine on virtual colours ------------------------------------------------
   /*
    * A Mirror cube is a 3x3 mechanism: give every piece the colours of its home on a 3x3
@@ -367,7 +669,7 @@ const TwistySolver = (() => {
    * rotation: a U turn spins that centre while the frame of the six centres stays put.
    * (A centre's spin is not seen by the 54 facelets, nor by Twisty's isSolved.)
    */
-  const ENGINES = { mirror: "cube3" };
+  const ENGINES = { mirror: "cube3", sq1: "twisty" };
   let cube3Shadow = null;
 
   /** {facelets, frame}: the puzzle as a 3x3 held with its centres home (frame = Q). */
@@ -391,6 +693,7 @@ const TwistySolver = (() => {
 
   /** Solve `puzzle` (a Twisty.Puzzle of solver `id`): {steps, moves, count, optimal, seconds}. */
   function solve(id, puzzle) {
+    if (id === "sq1") return square1.solve(puzzle);
     const started = Date.now();
     const solver = setup(id), Q = frameOf(solver, puzzle);
     let state = readState(solver.stages[0].model, puzzle, Q);
@@ -449,7 +752,7 @@ const TwistySolver = (() => {
   }
 
   return { pieceModel, readState, solvedState, move, orbits, rank, unrank, solve, canSolve, engineOf, distanceCounts,
-           countPositions, setup, cube3View, fromCube3, toPlayerFrame };
+           countPositions, setup, cube3View, fromCube3, toPlayerFrame, square1 };
 })();
 
 if (typeof module !== "undefined") module.exports = TwistySolver;
