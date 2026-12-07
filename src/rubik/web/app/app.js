@@ -272,6 +272,16 @@
     if (cube3.facelets() !== data.start) cube3.setState(data.start);
     cubeChanged();
   }
+  /**
+   * Keep the step being played in view — on a wide screen only, where the cube stays put
+   * beside the list (on a phone the cube is above it, and scrolling would hide it).
+   */
+  let shownStep = null;
+  function followStep(card) {
+    if (!card || card === shownStep) return;
+    shownStep = card;
+    if (window.matchMedia && window.matchMedia("(min-width: 901px)").matches) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
   function moveChipsWithOffset(moves, offset) {
     const box = moveChips(moves);
     [...box.children].forEach((c, k) => { if (moves.length) c.id = "pm-" + (offset + k); });
@@ -286,6 +296,7 @@
     });
     const active = p.cursor < p.flat.length ? p.flat[p.cursor].step : p.steps.length - 1;
     p.steps.forEach((_, i) => $("step-" + i).classList.toggle("active", i === active && !p.stale));
+    if (p.cursor > 0 && !p.stale) followStep($("step-" + active));
     $("playStatus").textContent = p.stale ? "Khối đã thay đổi — bấm vào một bước để quay lại lời giải"
                                           : `Nước ${p.cursor}/${p.flat.length}`;
     $("playBtn").textContent = p.playing ? "⏸ Dừng" : "▶ Chạy";
@@ -1023,6 +1034,7 @@
     notice($("twistyOut"), `Chưa xoay “${token}” được: có viên nằm vắt ngang đường cắt. Xoay lớp trên/dưới cho thẳng hàng trước.`, "bad");
   }
   function twistyChanged() {
+    renderSolution();
     const solved = model().isSolved(), left = trails.get(puzzle.id).length;
     const chip = $("stageChip");
     chip.className = "chip" + (solved ? " good" : "");
@@ -1184,48 +1196,102 @@
       } catch (e) { notice(out, e.message, "bad"); }
     });
   }
+  /*
+   * The solution player, the same as the 3x3's: ⏮ ◀ ▶ ▶|, a click on a step jumps to
+   * it, the step being played is outlined and its next move filled. The cursor moves
+   * one move at a time as the animation plays (not all at once when "▶" is pressed),
+   * so the highlight follows the cube. Jumping sets the puzzle from the state the
+   * solution started from, without animating.
+   */
   function showTwistySolution(data) {
     const out = $("twistySolution");
     if (!data.count) { clearSolution(); return notice(out, "Khối đã giải xong — không cần nước nào.", "good"); }
-    solution = { id: puzzle.id, moves: data.moves, cursor: 0, stale: false };
+    const stepOf = data.steps.flatMap((st, i) => st.moves.map(() => i));
+    solution = { id: puzzle.id, moves: data.moves, stepOf, steps: data.steps, cursor: 0, stale: false, playing: false,
+                 start: model().rot.slice(), trail: trails.get(puzzle.id).slice() };
+    history.clear();
     const summary = el("div", "summary");
     summary.append(el("span", "big", String(data.count)), el("span", "", "nước"),
                    el("span", "muted", (data.optimal ? "ngắn nhất có thể · " : "") + `tìm trong ${data.seconds} giây`));
     const player = el("div", "player");
     const mk = (text, title, fn) => { const b = el("button", "", text); b.title = title; b.onclick = fn; player.appendChild(b); return b; };
-    mk("▶ Chạy hết", "Xoay hết các nước còn lại", () => advanceSolution(true)).className = "primary";
-    mk("▶| Một nước", "Xoay nước tiếp theo", () => advanceSolution(false));
+    mk("⏮", "Về đầu", () => twistyJump(0));
+    mk("◀", "Lùi một nước", twistyStepBack);
+    const play = mk("▶ Chạy", "Chạy / dừng", twistyTogglePlay);
+    play.id = "twistyPlay"; play.className = "primary";
+    mk("▶|", "Tiến một nước", twistyStepForward);
     player.appendChild(el("span", "status")).id = "twistyStatus";
     const steps = el("div", "steps");
     let offset = 0;
-    for (const s of data.steps) {
+    data.steps.forEach((st, i) => {
       const card = el("div", "step");
+      card.id = "ts-" + i;
+      const first = offset;
+      card.onclick = () => twistyJump(first);
       const chips = el("div", "moves");
-      s.moves.forEach((m, i) => { const c = el("span", "move", m); c.id = "tm-" + (offset + i); chips.appendChild(c); });
-      offset += s.moves.length;
-      card.append(el("div", "title", s.title), chips, el("div", "explain", s.explanation));
+      st.moves.forEach((m, k) => { const c = el("span", "move", m); c.id = "tm-" + (offset + k); chips.appendChild(c); });
+      offset += st.moves.length;
+      card.append(el("div", "title", st.title), chips, el("div", "explain", st.explanation));
       steps.appendChild(card);
-    }
+    });
     out.replaceChildren(summary, player, steps);
-    renderSolution();
+    cubeChanged();
   }
   function renderSolution() {
     const s = solution;
-    if (!s || !$("twistyStatus")) return;
+    if (!s || !$("twistyStatus") || s.id !== puzzle.id) return;
     s.moves.forEach((_, i) => {
       const c = $("tm-" + i);
       if (c) c.className = "move" + (i < s.cursor ? " done" : "") + (i === s.cursor && !s.stale ? " current" : "");
     });
-    $("twistyStatus").textContent = s.stale ? "Khối đã thay đổi — bấm “Giải” để tìm lời giải mới"
+    const active = s.cursor < s.moves.length ? s.stepOf[s.cursor] : s.steps.length - 1;
+    s.steps.forEach((_, i) => { const card = $("ts-" + i); if (card) card.classList.toggle("active", i === active && !s.stale); });
+    if (s.cursor > 0 && !s.stale) followStep($("ts-" + active));
+    $("twistyStatus").textContent = s.stale ? "Khối đã thay đổi — bấm vào một bước để quay lại lời giải"
                                             : s.cursor < s.moves.length ? `Nước ${s.cursor}/${s.moves.length}` : "Xong!";
+    $("twistyPlay").textContent = s.playing ? "⏸ Dừng" : "▶ Chạy";
   }
-  function advanceSolution(all) {
+  async function twistyStepForward() {
+    const s = solution;
+    if (!s || s.stale || s.id !== puzzle.id || s.cursor >= s.moves.length) return false;
+    await perform(s.moves[s.cursor++], "playback");
+    return true;
+  }
+  async function twistyStepBack() {
+    const s = solution;
+    if (!s || s.stale || s.id !== puzzle.id || s.cursor === 0) return;
+    await perform(model().invert(s.moves[--s.cursor]), "playback");
+  }
+  async function twistyTogglePlay() {
     const s = solution;
     if (!s || s.stale || s.id !== puzzle.id) return;
-    const n = all ? s.moves.length - s.cursor : Math.min(1, s.moves.length - s.cursor);
-    for (let k = 0; k < n; k++) perform(s.moves[s.cursor++], "solve").then(renderSolution);
+    s.playing = !s.playing;
+    renderSolution();
+    while (s.playing && solution === s && await twistyStepForward()) { /* keep going */ }
+    s.playing = false;
     renderSolution();
   }
+  /** Jump to move `target` of the solution: from its start state, without animation. */
+  function twistyJump(target) {
+    const s = solution;
+    if (!s || s.id !== puzzle.id) return;
+    s.playing = false;
+    queue = queue.then(() => {
+      const m = model();
+      m.rot = s.start.slice();
+      const trail = s.trail.slice();
+      for (const t of s.moves.slice(0, target)) {
+        m.apply(t);
+        if (trail.length && m.invert(trail[trail.length - 1]) === t) trail.pop(); else trail.push(t);
+      }
+      trails.set(puzzle.id, m.isSolved() ? [] : trail);
+      s.cursor = target; s.stale = false;
+      history.clear();
+      twisty.refresh();
+      cubeChanged();
+    });
+  }
+
 
   /** Switch puzzle (a tab, or the URL's #id). The state of each puzzle is kept. */
   function selectPuzzle(id) {
