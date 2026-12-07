@@ -335,3 +335,16 @@ def test_history_undoes_with_the_puzzle_s_own_inverse():
         return h.undo();
     """)
     assert out == "R2'"
+
+
+# -- typing a scramble for any puzzle ----------------------------------------------------------------
+@pytest.mark.parametrize("text, tokens", [
+    ("R U  R'\tF2", ["R", "U", "R'", "F2"]),
+    ("Rw 2R x' BR2'", ["Rw", "2R", "x'", "BR2'"]),
+    # Square-1's own notation: (top, bottom) twelfths, then "/" — with or without spaces
+    ("(1,0)/(3,-3)/ (0,-1) /", ["U1", "/", "U3", "D-3", "/", "D-1", "/"]),
+    ("(-2, 3) / (6,0)", ["U-2", "D3", "/", "U6"]),
+    ("", []),
+])
+def test_scramble_text_becomes_tokens(text, tokens):
+    assert js(f"return L.scrambleTokens({json.dumps(text)});") == tokens

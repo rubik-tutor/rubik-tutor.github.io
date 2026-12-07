@@ -42,13 +42,17 @@ rubik serve --port 8447            # mở http://127.0.0.1:8447
 
 Trang web gồm: khối 3D xoay được (nút bấm, bàn phím, hoàn tác), **Giải** (CFOP / hai pha /
 ngắn nhất, phát lại từng bước), **Gợi ý**, **Nhập khối** (tô màu khối thật, báo đúng định
-luật bị vi phạm) và **Công thức** (thư viện OLL/PLL có hình).
+luật bị vi phạm), **Công thức** (thư viện OLL/PLL có hình) và **Finger trick**: ngón nào làm
+nước nào (U D L R F B, M; nước ngược và hai lần), 13 chuỗi hay gặp với ngón cho từng nước, cách
+phối hợp các ngón, và bài luyện tăng tốc (máy đếm nhịp, bấm giờ, nhịp tự tăng khi bạn thấy dễ —
+[Bài 8](docs/08-finger-trick.md)).
 
 **Các loại khối:** thanh tab trên cùng chọn **2x2x2, 3x3x3, 4x4x4, Pyraminx, Mirror, Megaminx,
 Skewb, Square-1** (hoặc mở thẳng bằng `#222`, `#444`, `#pyraminx`, `#mirror`, `#megaminx`,
 `#skewb`, `#sq1`). Mọi loại đều xoay 3D, xáo trộn, hoàn tác, dùng chung skin và cảm giác nam
-châm; mỗi loại có bài giới thiệu (cấu tạo, số trạng thái, cách giải, ký hiệu) và nút "tua
-ngược". Bộ giải và gợi ý: 3x3x3 (đầy đủ, kèm thư viện công thức); 2x2x2, Pyraminx, Skewb
+châm, và có các tab giống 3x3: **Giải** (kèm nút "tua ngược"), **Gợi ý**, **Nhập khối** (gõ công
+thức xáo trộn; Square-1 viết `(1,0)/(3,-3)/`) và **Bài học** (cấu tạo, số trạng thái, cách giải,
+ký hiệu). Bộ giải và gợi ý: 3x3x3 (đầy đủ, kèm thư viện công thức); 2x2x2, Pyraminx, Skewb
 (lời giải ngắn nhất), Mirror (đọc như 3x3 với "màu ảo", giải bằng hai pha), Square-1 (hai pha: hình dạng
 rồi màu), Megaminx và 4x4x4 (từng lớp, lớp cuối bằng commutator máy tự tìm; 4x4 có thêm tâm theo màu
 và parity). Mô hình chung: xem [Bài 6](docs/06-cac-loai-khoi.md);
@@ -129,6 +133,7 @@ Rubik nên được tái sử dụng cho toàn khối, cho cross và cho từng 
 | [Kế hoạch — Ứng dụng web](docs/05-ke-hoach-web.md) | facelet hay cubie? kiến trúc web, các giai đoạn tiếp theo |
 | [Bài 6 — Một mô hình cho mọi loại khối](docs/06-cac-loai-khoi.md) | đa diện lồi bị cắt bởi mặt phẳng: Pyraminx, Megaminx, Skewb, Square-1, Mirror |
 | [Bài 7 — Bộ giải cho mọi khối](docs/07-bo-giai-moi-khoi.md) | từ hình học sang mô hình viên tự động, quỹ đạo, viên mốc, BFS toàn bộ 2x2, Pyraminx hai giai đoạn, Skewb hai bảng, Mirror qua bộ giải 3x3, Square-1 hai pha và parity, Megaminx và commutator, 4x4 với tâm theo màu và parity |
+| [Bài 8 — Finger trick](docs/08-finger-trick.md) | ngón nào làm nước nào và vì sao, chuỗi hay gặp (kiểm chứng bằng bậc của công thức), phối hợp ngón tay, luyện theo nhịp và đo TPS |
 
 Ví dụ chạy được: `examples/state_space.py` (không gian trạng thái bùng nổ ra sao),
 `examples/compare_search.py` (BFS vs IDDFS vs IDA*).

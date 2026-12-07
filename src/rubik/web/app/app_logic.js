@@ -320,7 +320,20 @@ function readSkinPrefs(text) {
   return prefs;
 }
 
+/**
+ * A typed scramble as move tokens. Square-1 is written "(1,0)/(3,-3)/": a pair turns
+ * the top and bottom layers that many twelfths (U1 D-3), "/" turns the slice; every
+ * other puzzle is space-separated tokens.
+ */
+function scrambleTokens(text) {
+  return text
+    .replace(/\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/g, (_, u, d) => ` ${+u ? "U" + +u : ""} ${+d ? "D" + +d : ""} `)
+    .replace(/\//g, " / ")
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
 if (typeof module !== "undefined") {
   module.exports = { invertToken, MoveHistory, stepAtCursor, netLayout, colorCounts, faceOfColor, topViewSVG,
-                     SKINS, FINISHES, BORDERS, INNERS, MAGNETS, KEEP_ALIVE_LEVEL, KEEP_ALIVE_MS, readFeelPrefs, grainPixels, finishColor, skinStyle, chooseSkin, readSkinPrefs };
+                     SKINS, FINISHES, BORDERS, INNERS, MAGNETS, KEEP_ALIVE_LEVEL, KEEP_ALIVE_MS, readFeelPrefs, grainPixels, finishColor, skinStyle, chooseSkin, readSkinPrefs, scrambleTokens };
 }

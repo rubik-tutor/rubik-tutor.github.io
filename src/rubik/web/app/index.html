@@ -66,9 +66,10 @@
       <button role="tab" data-tab="hint">Gợi ý</button>
       <button role="tab" data-tab="edit">Nhập khối</button>
       <button role="tab" data-tab="algs">Công thức</button>
+      <button role="tab" data-tab="finger">Finger trick</button>
     </nav>
 
-    <div class="tab" id="tab-solve">
+    <div class="tab" data-pane="solve" id="tab-solve">
       <div class="form-row">
         <label>Phương pháp
           <select id="method">
@@ -86,14 +87,14 @@
       <div id="solveOut" class="out"></div>
     </div>
 
-    <div class="tab" id="tab-hint" hidden>
+    <div class="tab" data-pane="hint" id="tab-hint" hidden>
       <p class="lead">Đang kẹt giữa chừng? Gia sư cho bạn hai góc nhìn: bước tiếp theo của
         phương pháp CFOP (để bạn giỏi lên) và lời giải ngắn nhất mà máy tìm được.</p>
       <button id="hint" class="primary wide">Gợi ý cho tôi</button>
       <div id="hintOut" class="out"></div>
     </div>
 
-    <div class="tab" id="tab-edit" hidden>
+    <div class="tab" data-pane="edit" id="tab-edit" hidden>
       <h2>Nhập công thức xáo trộn</h2>
       <div class="form-row">
         <input id="scrambleText" type="text" placeholder="Ví dụ: R U R' U' F2 D" autocomplete="off" spellcheck="false">
@@ -112,31 +113,69 @@
       <div id="editOut" class="out"></div>
     </div>
 
-    <div class="tab" id="tab-algs" hidden>
+    <div class="tab" data-pane="algs" id="tab-algs" hidden>
       <div class="segmented" id="algSets"></div>
       <div class="cards" id="algCards"></div>
     </div>
+
+    <div class="tab" data-pane="finger" id="tab-finger" hidden>
+      <p class="lead">Finger trick: mỗi nước xoay bằng đúng một ngón (hoặc cổ tay), để tay không bao giờ phải
+        dừng lại đổi cách cầm. Học từng nước, rồi các chuỗi hay gặp, rồi luyện cho nhanh dần.</p>
+      <div class="segmented" id="fingerSections" role="group" aria-label="Phần"></div>
+      <div id="fingerBody"></div>
+    </div>
     </div>
 
-    <!-- Every other puzzle: what it is, how to scramble it, how people solve it -->
-    <div id="panelTwisty" class="lesson" hidden>
-      <h2 id="twistyName"></h2>
-      <p class="lead" id="twistyIntro"></p>
-      <div class="form-row">
-        <button id="twistyScrambleBtn">Xáo trộn</button>
-        <button id="twistySolve" class="primary">Giải</button>
-        <button id="twistyHint">Gợi ý 1 nước</button>
+    <!-- Every other puzzle: the same four tabs as the 3x3 -->
+    <div id="panelTwisty" hidden>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="solve" aria-selected="true">Giải</button>
+      <button role="tab" data-tab="hint">Gợi ý</button>
+      <button role="tab" data-tab="edit">Nhập khối</button>
+      <button role="tab" data-tab="learn">Bài học</button>
+    </nav>
+
+    <div class="tab" data-pane="solve">
+      <p class="lead" id="twistySolveLead"></p>
+      <button id="twistySolve" class="primary wide">Giải khối hiện tại</button>
+      <div class="form-row spaced">
         <button id="rewind" title="Đi ngược lại mọi nước từ lúc khối còn nguyên">⏪ Tua ngược về khối đã giải</button>
       </div>
       <div id="twistyOut" class="out"></div>
       <div id="twistySolution" class="out"></div>
+      <p class="muted" id="twistyNote"></p>
+    </div>
+
+    <div class="tab" data-pane="hint" hidden>
+      <p class="lead">Đang kẹt giữa chừng? Gia sư cho bạn nước tiếp theo của lời giải mà máy tìm được, và còn bao
+        nhiêu nước nữa thì xong.</p>
+      <button id="twistyHint" class="primary wide">Gợi ý cho tôi</button>
+      <div id="twistyHintOut" class="out"></div>
+    </div>
+
+    <div class="tab" data-pane="edit" hidden>
+      <h2>Nhập công thức xáo trộn</h2>
+      <p class="lead">Khối được đặt về trạng thái đã giải, rồi xoay theo công thức bạn nhập — ví dụ để giải lại một
+        bản xáo trộn của cuộc thi.</p>
+      <div class="form-row">
+        <input id="twistyScrambleText" type="text" autocomplete="off" spellcheck="false">
+        <button id="twistyApply">Áp dụng</button>
+      </div>
+      <h3>Ký hiệu</h3>
+      <ul id="twistyEditNotation" class="plain"></ul>
+      <div id="twistyEditOut" class="out"></div>
+    </div>
+
+    <div class="tab lesson" data-pane="learn" hidden>
+      <h2 id="twistyName"></h2>
+      <p class="lead" id="twistyIntro"></p>
       <h3>Bạn nên biết</h3>
       <ul id="twistyFacts"></ul>
       <h3>Cách giải</h3>
       <p id="twistyMethod"></p>
       <h3>Ký hiệu</h3>
       <ul id="twistyNotation"></ul>
-      <p class="muted" id="twistyNote"></p>
+    </div>
     </div>
   </section>
 </main>
@@ -148,6 +187,7 @@
 <script src="static/twisty_renderer.js"></script>
 <script src="static/twisty_solver.js"></script>
 <script src="static/app_logic.js"></script>
+<script src="static/fingertricks.js"></script>
 <script src="static/app.js"></script>
 </body>
 </html>

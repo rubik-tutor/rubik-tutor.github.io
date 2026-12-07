@@ -1,0 +1,90 @@
+# Bài 8 — Finger trick: xoay bằng ngón tay, nhanh dần
+
+Người giải nhanh không xoay nhanh hơn bạn bao nhiêu. Họ **không bao giờ dừng**. Chỗ chậm nhất
+của người mới là khoảng nghỉ giữa hai nước: nhìn tay, đổi cách cầm, nghĩ xem ngón nào làm. Finger
+trick là quy ước "nước này, ngón này". Khi tay đã thuộc quy ước, các khoảng nghỉ biến mất.
+
+Tab **Finger trick** (ở khối 3x3x3) có bốn phần. Dữ liệu nằm trong
+`src/rubik/web/app/fingertricks.js`, không phụ thuộc giao diện, và được test bằng Node:
+`tests/test_finger_tricks.py`.
+
+## 1. Từng nước
+
+Cầm chuẩn: hai ngón cái ở mặt trước, hai ngón trỏ đặt nhẹ trên mặt trên, các ngón còn lại đỡ
+mặt sau. Từ tư thế đó:
+
+| Nước | Ngón | Cách làm |
+|---|---|---|
+| R, R' | cổ tay phải | gập lên (mặt trước của lớp phải đi lên) / gập xuống |
+| L, L' | cổ tay trái | gập xuống / gập lên |
+| U | ngón trỏ phải | búng góc trên-phải-trước sang trái |
+| U' | ngón trỏ trái | búng góc trên-trái-trước sang phải |
+| U2 | trỏ + giữa phải | hai cú búng liền nhau, không đổi tay cầm |
+| D / D' | áp út trái / áp út phải | kéo lớp dưới về phía bạn |
+| F / F' | trỏ phải / cái phải | đẩy mép phải mặt trước xuống / lên |
+| B / B' | áp út phải / áp út trái | đẩy mép phải / mép trái của lớp sau lên |
+| M / M' | áp út | lớp giữa đi xuống / đi lên ở mặt trước |
+
+Mỗi ngón được chọn sao cho cú đẩy **thật sự** quay lớp đúng chiều. Ví dụ với U: nhìn từ trên
+xuống, lớp trên quay theo chiều kim đồng hồ, nên mặt trước đi sang trái. Vì vậy ngón trỏ phải đặt
+ở *phía trước* và đẩy sang trái. Nếu cùng ngón đó đặt ở phía sau mà đẩy sang trái thì lại là U'.
+Bảng trong app ghi cả cách thay thế (`also`), vì nước trước để tay ở đâu thì chọn ngón ở đó.
+
+## 2. Chuỗi hay gặp
+
+13 chuỗi, xếp theo ba mức: sexy move `R U R' U'`, bản ngược và bản tay trái, sledgehammer,
+`R' D' R D`, Sune, Anti-Sune, OLL 45, rồi T-, J-, Y-, U- và H-perm. Mỗi nước trong chuỗi có
+ngón của nó, nên khi học chuỗi bạn học luôn cả cách tay chạy.
+
+Mỗi chuỗi ghi kèm **bậc** của nó: lặp đúng bấy nhiêu lần thì khối trở về như cũ (sexy move: 6,
+T-perm: 2, U-perm: 3). Đó là cách tự kiểm tra trên khối thật mà không cần ai xem giúp. Một
+lời khẳng định như vậy cần được kiểm chứng, nên test dùng khối Python để kiểm tra từng chuỗi:
+
+- Chuỗi đọc được, và có đúng một ngón cho mỗi nước. Ngón đó là ngón chính hoặc ngón thay thế
+  mà bảng từng nước đã ghi.
+- Bậc ghi kèm đúng bằng bậc thật: lặp `order` lần thì khối về đúng trạng thái ban đầu, và không
+  sớm hơn.
+- Chuỗi ghi "lớp cuối" thì không đụng tới mặt D và hai hàng dưới của bốn mặt bên.
+
+Test đã bắt được một lỗi thật ngay lần chạy đầu: J-perm được viết thiếu nước `U'` cuối. Bản
+thiếu nước có bậc 3, tức là nó không phải phép đổi chỗ hai viên như J-perm. Công thức đúng là
+`R U R' F' R U R' U' R' F R2 U' R' U'`, bậc 2.
+
+## 3. Phối hợp ngón tay
+
+Tám nguyên tắc. Quan trọng nhất là ba điều:
+
+- **Một tay xoay, một tay giữ.** Hai tay không bao giờ cùng giằng co một khối.
+- **Luân phiên.** Trong `R U R' U'`, U bằng trỏ phải, U' bằng trỏ trái: ngón này búng trong lúc
+  ngón kia đang trở về. Hai cú búng liền nhau bằng cùng một ngón là chỗ chậm nhất.
+- **Chọn ngón theo chỗ tay đang ở.** Sau R', ngón trỏ phải nằm sẵn ở mép phải mặt trước, nên F
+  bằng trỏ phải là tự nhiên (sledgehammer `R' F R F'`).
+
+## 4. Luyện tăng tốc
+
+Tốc độ đo bằng **TPS**: số nước mỗi giây. Có bốn giai đoạn:
+
+1. **Đúng ngón.** Bắt đầu ở 60 nhịp/phút, tức một nước mỗi giây, và làm đúng mà không nhìn tay.
+2. **Theo nhịp.** Máy đếm nhịp đếm vào 4 tiếng, rồi mỗi tiếng tích là một nước. Tiếng cao đánh
+   dấu đầu chuỗi. Bạn làm theo trên khối thật, khối 3D có thể làm theo. Hết lượt, bạn tự chấm:
+
+   | Bạn thấy | Nhịp lần sau |
+   |---|---|
+   | dư sức | nhanh hơn ~10 % (ít nhất +5), tối đa 300 |
+   | theo được nhưng gượng | giữ nguyên, tới khi thấy dễ |
+   | rớt nhịp | chậm lại 10 %, không dưới 40 |
+
+   Đây là quy tắc **tăng tải từ từ** của việc luyện kỹ năng: luôn tập ở mức vừa quá sức, không
+   tập ở mức làm tay rối. Quy tắc nằm trong `nextBpm`, và test kiểm tra cả các biên (40, 300).
+3. **Bấm giờ.** Làm chuỗi N lần liền (mặc định N = bậc, nên làm đúng thì khối cũng về như cũ),
+   rồi bấm (hoặc phím cách) để dừng. App tính TPS và xếp mức: làm quen < 2, đều tay < 4, trôi
+   chảy < 6, nhanh < 9, rất nhanh.
+4. **Đưa vào lúc giải.** Giải chậm mà không dừng, dùng đúng các ngón đã luyện.
+
+Kỷ lục của từng chuỗi (nhịp lần tới, TPS tốt nhất, số lượt) được lưu trong `localStorage`.
+`recordSession` trả về một bản ghi **mới** thay vì sửa bản cũ (hàm thuần), nên dễ test.
+
+**Vì sao tiếng tích lúc nào cũng đều?** `setTimeout` có thể trễ vài chục mili giây khi trang
+đang bận, chẳng hạn lúc khối 3D đang quay. Vì vậy các tiếng tích được hẹn trước trên **đồng hồ
+âm thanh** (`AudioContext.currentTime`), một đồng hồ chạy riêng và chính xác tới từng mẫu âm.
+`setTimeout` chỉ dùng để cập nhật chữ trên màn hình, nên nó có trễ một chút cũng không sao.

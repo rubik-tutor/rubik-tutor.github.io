@@ -442,6 +442,293 @@
     return box;
   }
 
+  // -- tab: finger tricks ---------------------------------------------------------------------
+  /*
+   * Four sections: each move with its finger, the sequences everyone repeats (a finger
+   * under every move), how the fingers work together, and the trainer. The trainer is a
+   * metronome: the learner turns a real cube, one move per tick, while the 3D cube can
+   * turn along. After a round they say how it went, and the next tempo follows
+   * (FingerTricks.nextBpm: easy → 10 % faster, hard → same, lost → slower). A stopwatch
+   * measures turns per second. The record (tempo, best TPS) is kept in localStorage.
+   * Clicks are scheduled on the audio clock, so the beat stays even when the page is busy.
+   */
+  const FT = FingerTricks;
+  const FINGER_KEY = "rubik-tutor.fingers";
+  const FINGER_SECTIONS = [["moves", "Từng nước"], ["seqs", "Chuỗi hay gặp"], ["coord", "Phối hợp ngón tay"],
+                           ["train", "Luyện tăng tốc"]];
+  let fingerRecord = {};
+  let drill = null;         // the running metronome: {timers, nodes}
+  let watch = null;         // the running stopwatch: {start, timer}
+  let trainSeq = FT.SEQUENCES[0].id;
+
+  function buildFingerTricks() {
+    try { fingerRecord = JSON.parse(localStorage.getItem(FINGER_KEY)) || {}; } catch (e) { fingerRecord = {}; }
+    for (const [id, label] of FINGER_SECTIONS) {
+      const b = el("button", "", label);
+      b.dataset.section = id;
+      b.onclick = () => showFinger(id);
+      $("fingerSections").appendChild(b);
+    }
+    showFinger("moves");
+    document.addEventListener("keydown", (e) => {    // Space starts/stops the stopwatch
+      if (e.code !== "Space" || !$("ftWatch") || $("tab-finger").hidden || e.target.closest("input, select, textarea, button")) return;
+      e.preventDefault();
+      toggleWatch();
+    });
+  }
+  function showFinger(id) {
+    stopDrill();
+    stopWatch(false);
+    $("fingerSections").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.section === id));
+    const body = $("fingerBody");
+    if (id === "moves") body.replaceChildren(...fingerMoves());
+    if (id === "seqs") body.replaceChildren(...fingerSequences());
+    if (id === "coord") body.replaceChildren(fingerCoordination());
+    if (id === "train") body.replaceChildren(...fingerTrainer());
+  }
+  /** Turn the 3D cube (the 3x3) through `moves`, as the learner would. */
+  const showOnCube = (moves) => { if (is3()) moves.forEach((m) => perform(m)); };
+
+  function fingerMoves() {
+    const [title, text] = FT.COORDINATION[0];
+    const grip = el("div", "notice");
+    grip.append(el("strong", "", title + ". "), el("span", "", text));
+    const groups = [["R và L — cổ tay", "RL"], ["U và D — ngón trỏ, ngón áp út", "UD"], ["F và B", "FB"], ["M — lớp giữa", "M"]];
+    const out = [grip];
+    for (const [name, faces] of groups) {
+      out.push(el("h3", "ft-group", name));
+      const cards = el("div", "cards ft-moves");
+      for (const m of FT.MOVES.filter((x) => faces.includes(x.move[0]))) {
+        const card = el("div", "ft-card");
+        const head = el("div", "ft-head");
+        head.append(el("span", "ft-token", m.move), el("span", "ft-finger", FT.FINGERS[m.finger]));
+        const see = el("button", "", "Xem");
+        see.title = "Xoay " + m.move + " trên khối 3D";
+        see.onclick = () => showOnCube([m.move]);
+        head.appendChild(see);
+        card.append(head, el("p", "ft-how", m.how));
+        cards.appendChild(card);
+      }
+      out.push(cards);
+    }
+    return out;
+  }
+  /** A sequence's moves, each with its finger underneath. `idPrefix` gives each an id. */
+  function fingeringRow(seq, idPrefix) {
+    const row = el("div", "ft-row");
+    FT.fingering(seq).forEach((x, i) => {
+      const step = el("div", "ft-step");
+      if (idPrefix) step.id = idPrefix + i;
+      step.append(el("span", "move", x.move), el("span", "ft-label", x.label));
+      row.appendChild(step);
+    });
+    return row;
+  }
+  function fingerSequences() {
+    const out = [el("p", "lead", "Chữ dưới mỗi nước là ngón làm nước đó. “Lặp N lần” là cách tự kiểm tra trên khối thật: " +
+                                 "làm đúng N lần, khối trở về như lúc đầu.")];
+    for (const seq of FT.SEQUENCES) {
+      const card = el("div", "step ft-seq");
+      card.append(el("div", "stage", "Mức " + seq.level + (seq.lastLayer ? " · lớp cuối" : "")),
+                  el("div", "title", `${seq.name} — ${seq.alg}`), fingeringRow(seq),
+                  el("div", "explain", seq.use + " " + seq.tip),
+                  el("div", "muted", `Lặp ${seq.order} lần → khối về như cũ.`));
+      const actions = el("div", "choices");
+      const see = el("button", "", "Xem trên khối 3D");
+      see.onclick = () => showOnCube(FT.tokens(seq.alg));
+      const train = el("button", "primary", "Luyện chuỗi này");
+      train.onclick = () => { trainSeq = seq.id; showFinger("train"); };
+      actions.append(see, train);
+      card.appendChild(actions);
+      out.push(card);
+    }
+    const list = el("div", "steps");
+    list.append(...out.slice(1));
+    return [out[0], list];
+  }
+  function fingerCoordination() {
+    const list = el("ol", "ft-list");
+    for (const [title, text] of FT.COORDINATION) {
+      const li = el("li");
+      li.append(el("strong", "", title + ". "), el("span", "", text));
+      list.appendChild(li);
+    }
+    return list;
+  }
+
+  // the trainer
+  const currentSeq = () => FT.SEQUENCES.find((s) => s.id === trainSeq);
+  const tempoOf = (seq) => (fingerRecord[seq.id] && fingerRecord[seq.id].bpm) || 60;
+  function fingerTrainer() {
+    const seq = currentSeq();
+    const plan = el("details", "ft-plan");
+    plan.appendChild(el("summary", "", "Lộ trình luyện: từ đúng ngón tới nhanh"));
+    const ol = el("ol", "ft-list");
+    for (const [title, text] of FT.PLAN) {
+      const li = el("li");
+      li.append(el("strong", "", title + ". "), el("span", "", text));
+      ol.appendChild(li);
+    }
+    plan.appendChild(ol);
+
+    const pick = el("select");
+    pick.id = "ftSeq";
+    for (const s of FT.SEQUENCES) pick.appendChild(Object.assign(el("option", "", `${s.name} — ${s.alg}`), { value: s.id }));
+    pick.value = seq.id;
+    pick.onchange = () => { trainSeq = pick.value; showFinger("train"); };
+    const seqLabel = el("label", "", "Chuỗi");
+    seqLabel.appendChild(pick);
+
+    const tempo = el("div", "ft-tempo");
+    const slower = el("button", "", "−"), faster = el("button", "", "+");
+    const bpm = el("span", "ft-bpm", String(tempoOf(seq)));
+    bpm.id = "ftBpm";
+    const setBpm = (v) => { bpm.textContent = String(Math.min(FT.MAX_BPM, Math.max(FT.MIN_BPM, v))); };
+    slower.onclick = () => setBpm(+bpm.textContent - 5);
+    faster.onclick = () => setBpm(+bpm.textContent + 5);
+    slower.title = "Chậm hơn"; faster.title = "Nhanh hơn";
+    tempo.append(el("span", "muted", "Nhịp/phút"), slower, bpm, faster);
+
+    const reps = el("input");
+    Object.assign(reps, { type: "number", min: 1, max: 30, value: seq.order, id: "ftReps" });
+    const repsLabel = el("label", "", "Số lần lặp");
+    repsLabel.appendChild(reps);
+    const follow = el("input");
+    Object.assign(follow, { type: "checkbox", checked: true, id: "ftFollow" });
+    const followLabel = el("label", "ft-check");
+    followLabel.append(follow, el("span", "", "Khối 3D làm theo"));
+
+    const form = el("div", "form-row");
+    form.append(seqLabel, repsLabel);
+    const now = el("div", "ft-now");
+    now.id = "ftNow";
+    now.append(el("span", "ft-token", "—"), el("span", "ft-finger", "Bấm “Theo nhịp” và làm theo trên khối thật"));
+    const go = el("button", "primary", "▶ Theo nhịp");
+    go.id = "ftGo";
+    go.onclick = () => (drill ? stopDrill() : startDrill());
+    const timer = el("button", "", "⏱ Bấm giờ");
+    timer.id = "ftWatch";
+    timer.title = "Bấm (hoặc phím cách) để bắt đầu, làm chuỗi trên khối thật, bấm lần nữa để dừng";
+    timer.onclick = toggleWatch;
+    const buttons = el("div", "player");
+    buttons.append(go, timer, followLabel);
+    const result = el("div", "out");
+    result.id = "ftResult";
+    const record = el("p", "muted");
+    record.id = "ftRecord";
+    const box = [plan, form, tempo, fingeringRow(seq, "ft-"), now, buttons, result, record];
+    setTimeout(showRecord);
+    return box;
+  }
+  function showRecord() {
+    const seq = currentSeq(), r = fingerRecord[seq.id], out = $("ftRecord");
+    if (!out) return;
+    if (!r) { out.textContent = "Chưa có lượt luyện nào cho chuỗi này. Bắt đầu ở 60 nhịp/phút: một nước mỗi giây."; return; }
+    const lv = FT.levelOf(r.best);
+    out.textContent = `Kỷ lục ${r.best} nước/giây — mức “${lv.name}”: ${lv.goal} · Nhịp lần tới: ${r.bpm} · ${r.sessions} lượt đã luyện.`;
+  }
+  function saveRound(result) {
+    const seq = currentSeq();
+    fingerRecord = FT.recordSession(fingerRecord, seq.id, result);
+    try { localStorage.setItem(FINGER_KEY, JSON.stringify(fingerRecord)); } catch (e) { /* not saved */ }
+    if ($("ftBpm")) $("ftBpm").textContent = String(fingerRecord[seq.id].bpm);
+    showRecord();
+  }
+  /** A metronome click at audio time `when`: high for a sequence's first move, low for the count-in. */
+  function click(ctx, when, kind) {
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.frequency.value = kind === "accent" ? 1760 : kind === "lead" ? 660 : 1175;
+    gain.gain.setValueAtTime(0, when);
+    gain.gain.linearRampToValueAtTime(0.5, when + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.001, when + 0.05);
+    osc.connect(gain).connect(out);
+    osc.start(when);
+    osc.stop(when + 0.06);
+    return osc;
+  }
+  function highlight(k) {
+    const n = FT.tokens(currentSeq().alg).length;
+    for (let i = 0; i < n; i++) { const c = $("ft-" + i); if (c) c.classList.toggle("current", i === k); }
+  }
+  function setNow(token, text) {
+    const box = $("ftNow");
+    if (box) box.replaceChildren(el("span", "ft-token", token), el("span", "ft-finger", text));
+  }
+  function startDrill() {
+    stopWatch(false);
+    const seq = currentSeq(), steps = FT.fingering(seq);
+    const bpm = +$("ftBpm").textContent, reps = Math.max(1, Math.min(30, +$("ftReps").value || seq.order));
+    const lead = 4, total = lead + steps.length * reps;
+    const times = FT.beatTimes(bpm, total), gap = 60000 / bpm;
+    const ctx = audioContext();
+    const t0 = performance.now() + 200, a0 = ctx ? ctx.currentTime + 0.2 : 0;
+    const follow = $("ftFollow").checked;
+    drill = { timers: [], nodes: [] };
+    $("ftGo").textContent = "■ Dừng";
+    $("ftResult").replaceChildren();
+    times.forEach((t, i) => {
+      const k = (i - lead) % steps.length;
+      if (ctx) drill.nodes.push(click(ctx, a0 + t / 1000, i < lead ? "lead" : k === 0 ? "accent" : "beat"));
+      drill.timers.push(setTimeout(() => {
+        if (i < lead) { setNow(String(lead - i), "Chuẩn bị…"); return; }
+        const rep = Math.floor((i - lead) / steps.length) + 1;
+        highlight(k);
+        setNow(steps[k].move, `${steps[k].label} · lượt ${rep}/${reps}`);
+        if (follow) showOnCube([steps[k].move]);
+      }, t0 + t - performance.now()));
+    });
+    drill.timers.push(setTimeout(() => finishDrill(seq, bpm), t0 + times[total - 1] + gap - performance.now()));
+  }
+  function stopDrill() {
+    if (!drill) return;
+    drill.timers.forEach(clearTimeout);
+    drill.nodes.forEach((n) => { try { n.stop(); } catch (e) { /* already done */ } });
+    drill = null;
+    if ($("ftGo")) $("ftGo").textContent = "▶ Theo nhịp";
+    highlight(-1);
+  }
+  function finishDrill(seq, bpm) {
+    stopDrill();
+    setNow("✓", "Hết lượt. Bạn theo nhịp thế nào?");
+    const box = el("div", "notice");
+    box.appendChild(el("div", "", `${bpm} nhịp/phút = ${(bpm / 60).toFixed(2)} nước/giây.`));
+    const choices = el("div", "choices");
+    for (const [verdict, label] of [["clean", "Dư sức — nhanh hơn"], ["ok", "Theo được, hơi gượng"], ["lost", "Bị rớt nhịp"]]) {
+      const b = el("button", verdict === "clean" ? "primary" : "", label);
+      b.onclick = () => {
+        saveRound({ bpm, verdict, tps: verdict === "lost" ? 0 : bpm / 60 });
+        const next = fingerRecord[seq.id].bpm;
+        notice($("ftResult"), verdict === "clean" ? `Tốt! Lần tới: ${next} nhịp/phút.`
+                            : verdict === "ok" ? `Giữ ${next} nhịp/phút tới khi thấy dễ.`
+                            : `Chậm lại một chút: ${next} nhịp/phút. Đều tay quan trọng hơn nhanh.`, verdict === "lost" ? "" : "good");
+      };
+      choices.appendChild(b);
+    }
+    box.appendChild(choices);
+    $("ftResult").replaceChildren(box);
+  }
+  function toggleWatch() { if (watch) stopWatch(true); else startWatch(); }
+  function startWatch() {
+    stopDrill();
+    const start = performance.now();
+    watch = { start, timer: setInterval(() => setNow(((performance.now() - start) / 1000).toFixed(1) + " s", "Đang bấm giờ — bấm lần nữa khi xong"), 100) };
+    $("ftWatch").textContent = "■ Dừng giờ";
+    $("ftResult").replaceChildren();
+  }
+  function stopWatch(save) {
+    if (!watch) return;
+    clearInterval(watch.timer);
+    const ms = performance.now() - watch.start;
+    watch = null;
+    if ($("ftWatch")) $("ftWatch").textContent = "⏱ Bấm giờ";
+    if (!save) return;
+    const seq = currentSeq(), reps = Math.max(1, +$("ftReps").value || seq.order);
+    const n = FT.tokens(seq.alg).length, speed = FT.tps(n, reps, ms), lv = FT.levelOf(speed);
+    setNow((ms / 1000).toFixed(2) + " s", `${n * reps} nước`);
+    saveRound({ bpm: +$("ftBpm").textContent, verdict: "ok", tps: speed });
+    notice($("ftResult"), `${speed} nước/giây — mức “${lv.name}”. ${lv.goal}`, "good");
+  }
+
   // -- skins: body, sticker colours, surface finish, frame and inner plastic ---------------------------------------
   const SKIN_KEY = "rubik-tutor.skin";
   let skinPrefs = null;
@@ -752,6 +1039,7 @@
       trails.set(puzzle.id, [...moves]);
       history.clear();
       clearSolution();
+      $("twistyHintOut").replaceChildren();
       twisty.refresh();
       const out = $("twistyOut");
       out.replaceChildren(el("div", "notice", "Xáo trộn (" + moves.length + " nước):"));
@@ -765,6 +1053,7 @@
       trails.set(puzzle.id, []);
       history.clear();
       clearSolution();
+      $("twistyHintOut").replaceChildren();
       twisty.refresh();
       $("twistyOut").replaceChildren();
       cubeChanged();
@@ -776,13 +1065,19 @@
     [...trails.get(puzzle.id)].reverse().forEach((t) => perform(m.invert(t), "rewind"));
     history.clear();
   }
+  /** Fill the four tabs (solve, hint, edit, lesson) for the selected puzzle. */
   function showLesson() {
     $("twistyName").textContent = puzzle.name;
     $("twistyIntro").textContent = puzzle.intro;
     $("twistyFacts").replaceChildren(...puzzle.facts.map((f) => el("li", "", f)));
     $("twistyMethod").textContent = puzzle.method;
     $("twistyNotation").replaceChildren(...puzzle.notation.map((f) => el("li", "", f)));
-    $("twistyOut").replaceChildren();
+    $("twistyEditNotation").replaceChildren(...puzzle.notation.map((f) => el("li", "", f)));
+    $("twistySolveLead").textContent = puzzle.solver || puzzle.intro;
+    const sample = puzzle.scramble(puzzle.build(), Math.random).slice(0, 8);
+    $("twistyScrambleText").placeholder = "Ví dụ: " + (puzzle.text ? puzzle.text(sample) : sample.join(" "));
+    $("twistyScrambleText").value = "";
+    for (const id of ["twistyOut", "twistyHintOut", "twistyEditOut"]) $(id).replaceChildren();
     clearSolution();
     const solvable = TwistySolver.canSolve(puzzle.id);
     $("twistySolve").hidden = $("twistyHint").hidden = !solvable;
@@ -790,6 +1085,30 @@
       ? "“Giải” tìm lời giải bằng máy (chạy ngầm, không làm đứng trang). “Tua ngược” chỉ đi lại các nước đã " +
         "xoay theo thứ tự ngược — một phép nghịch đảo, không phải bộ giải."
       : "Khối này chưa có bộ giải. “Tua ngược” đi lại các nước đã xoay theo thứ tự ngược — một phép nghịch đảo.";
+  }
+
+  /** Tab "Nhập khối": a typed scramble, checked on a copy first, applied to a solved puzzle. */
+  function twistyApplyScramble() {
+    const out = $("twistyEditOut");
+    const tokens = scrambleTokens($("twistyScrambleText").value);
+    if (!tokens.length) return notice(out, "Hãy nhập ít nhất một nước.", "bad");
+    try {
+      const copy = puzzle.build();
+      tokens.forEach((t) => copy.apply(t));       // throws on an unknown or blocked move
+    } catch (e) { return notice(out, e.message, "bad"); }
+    queue = queue.then(() => {
+      const m = model();
+      m.reset();
+      tokens.forEach((t) => m.apply(t));
+      trails.set(puzzle.id, [...tokens]);
+      history.clear();
+      clearSolution();
+      $("twistyHintOut").replaceChildren();
+      $("twistyOut").replaceChildren();
+      twisty.refresh();
+      cubeChanged();
+    });
+    notice(out, `Đã áp dụng ${tokens.length} nước lên khối 3D. Mở tab “Giải” hoặc “Gợi ý”.`, "good");
   }
 
   // -- solving the other puzzles -------------------------------------------------------------
@@ -833,11 +1152,10 @@
     });
   }
   async function twistyHint() {
-    const out = $("twistySolution");
+    const out = $("twistyHintOut");
     await busy($("twistyHint"), "Đang nghĩ…", async () => {
       try {
         const data = await askSolver();
-        clearSolution();
         if (!data.count) return notice(out, "Khối đã giải xong — không cần nước nào.", "good");
         const box = el("div", "notice");
         box.append(el("span", "", "Nước tiếp theo: "), moveChips([data.moves[0]]),
@@ -894,6 +1212,7 @@
   function selectPuzzle(id) {
     const next = Puzzles.LIST.find((p) => p.id === id) || Puzzles.LIST.find((p) => p.cube3);
     if (puzzle && next.id === puzzle.id) return;
+    stopDrill();
     queue = queue.then(() => {
       const camera = view && view.camera;
       puzzle = next;
@@ -937,9 +1256,18 @@
   }
 
   // -- tabs & start-up -------------------------------------------------------------------------
+  /**
+   * Each panel (the 3x3's, every other puzzle's) has its own tab bar. Picking a tab picks
+   * the tab of that name in every bar that has one, so "Gợi ý" stays open across puzzles.
+   */
   function selectTab(name) {
-    document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
-    document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.id !== "tab-" + name; });
+    if (name !== "finger") stopDrill();
+    for (const bar of document.querySelectorAll(".tabs")) {
+      const buttons = [...bar.querySelectorAll("button")];
+      if (!buttons.some((b) => b.dataset.tab === name)) continue;
+      buttons.forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
+      bar.parentElement.querySelectorAll(":scope > .tab").forEach((t) => { t.hidden = t.dataset.pane !== name; });
+    }
   }
 
   async function start() {
@@ -970,7 +1298,9 @@
       if (!is3()) return twistyReset();
       setState(DATA.solved); playback = null; $("solveOut").replaceChildren();
     };
-    $("twistyScrambleBtn").onclick = twistyScramble;
+    $("twistyApply").onclick = twistyApplyScramble;
+    $("twistyScrambleText").addEventListener("keydown", (e) => { if (e.key === "Enter") twistyApplyScramble(); });
+    buildFingerTricks();
     $("rewind").onclick = rewind;
     $("twistySolve").onclick = twistySolve;
     $("twistyHint").onclick = twistyHint;
