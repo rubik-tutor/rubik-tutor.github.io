@@ -79,6 +79,5 @@ trên mặt cắt vừa mở.
 ## 6. Còn thiếu gì
 
 Các khối mới có xáo trộn, hoàn tác và "tua ngược" (nghịch đảo chuỗi nước:
-`(ABC)⁻¹ = C⁻¹B⁻¹A⁻¹`), **chưa có bộ giải**. Bước tự nhiên tiếp theo là 2x2x2 và Skewb: không
-gian trạng thái nhỏ (3.674.160 và 3.149.280), đủ để BFS toàn bộ ngay trong trình duyệt và
-cho lời giải tối ưu — áp dụng nguyên vẹn bài 2.
+`(ABC)⁻¹ = C⁻¹B⁻¹A⁻¹`). Bộ giải của từng loại được viết dần, từ dễ đến khó: xem
+[Bài 7](07-bo-giai-moi-khoi.md).

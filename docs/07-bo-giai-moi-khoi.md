@@ -1,0 +1,71 @@
+# Bài 7 — Bộ giải cho mọi khối
+
+Bài 6 dựng mọi khối bằng **hình học**: mỗi viên một ma trận quay. Cách đó rất hợp để vẽ, nhưng
+rất tệ để *tìm kiếm*: tìm kiếm cần duyệt hàng triệu trạng thái, mỗi trạng thái lại là cả một
+danh sách ma trận 3x3. Bài này kể cách `src/rubik/web/twisty_solver.js` biến mô hình hình học
+thành mô hình mà các thuật toán của bài 2 dùng được, **tự động**, rồi giải từng loại khối.
+
+Bộ giải chạy trong một Web Worker (`twisty_worker.js`), nên trang không bị đứng khi nó dựng
+bảng hay tìm kiếm.
+
+## 1. Từ hình học sang mô hình viên (piece model)
+
+Ba khái niệm, đúng như mô hình *cubie* của 3x3 (bài 1):
+
+* **Ô (slot):** nơi một viên có thể nằm, tức vị trí "nhà" của một viên nào đó.
+* **Trạng thái:** với mỗi ô, *viên nào* đang ở đó và nó *xoay thế nào*. Hướng (orientation) là
+  số thứ tự của sticker đầu tiên của viên trong danh sách sticker của ô. Danh sách đó được xếp
+  ngược chiều kim đồng hồ quanh tâm viên, nên một phép quay chỉ dịch vòng danh sách này.
+* **Nước đi:** quan sát **một lần** trên khối đã giải: viên ở ô `j` đi tới ô `dest[j]`, xoay
+  thêm `twist[j]`. Nước đi tác động lên *ô* chứ không lên *viên*, nên bảng này đúng ở mọi
+  trạng thái.
+
+Không có bảng hoán vị nào gõ tay. Cùng một đoạn mã đọc ra 2x2, Pyraminx hay Megaminx. Test
+`test_piece_model_moves_like_the_geometric_model` kiểm tra điều quan trọng nhất: với một
+chuỗi nước ngẫu nhiên, mô hình viên và mô hình hình học luôn cho cùng một trạng thái.
+
+**Quỹ đạo (orbit)** cũng được tìm tự động, bằng cách gộp các chu trình của mọi nước đi. Một ví
+dụ bất ngờ: trên Skewb, khi giữ yên góc Trên-Trước-Phải, ba góc còn lại cùng "tứ diện" với
+nó vẫn đổi chỗ được cho nhau (nước B quay quanh một góc của tứ diện kia). Kết quả là quỹ đạo
+có kích thước 1, 3, 4 và 6. Đoán bằng tay rất dễ sai; để máy đếm thì không.
+
+## 2. Khối không có tâm cố định: giải "quanh" một viên mốc
+
+2x2 không có tâm: cầm hướng nào cũng là khối đã giải. Bộ giải chọn một **viên mốc** (góc
+Dưới-Trái-Sau). Nó đọc trạng thái trong hệ quy chiếu mà viên mốc nằm đúng nhà, tức nhân mọi
+ma trận với `Q = R_mốc⁻¹`, rồi chỉ dùng các nước không chạm vào viên mốc (U, R, F). Lời giải
+tìm được sau đó được **dịch ngược** về đúng cách bạn đang cầm khối: nước có trục `a` trong hệ
+mốc là nước có trục `R_mốc · a` trên tay bạn. Vì vậy nếu bạn đã xoay cả khối (x, y), lời giải
+có thể là `L D B...` thay vì `R U F...`, và nó không bao giờ đụng tới viên mốc.
+
+## 3. Tọa độ, bảng nước đi, pattern database
+
+Như bài 2:
+
+* `perm(quỹ đạo)`: hạng (rank) của hoán vị các viên trong quỹ đạo, có `n!` giá trị.
+* `ori(quỹ đạo)`: hướng của từng ô, viết thành `n` chữ số cơ số `k`, có `kⁿ` giá trị. Hướng
+  đọc theo *ô*, nên cách nó thay đổi chỉ phụ thuộc vào ô. Đó là lý do bảng nước đi cho hướng
+  tồn tại được (ý tưởng của Kociemba).
+* **Pattern database:** khoảng cách chính xác tới trạng thái đã giải của một *phép chiếu*
+  (vài tọa độ gộp lại), được điền bằng BFS từ trạng thái đã giải. Bảng không bao giờ đánh giá
+  quá khoảng cách thật, nên là heuristic chấp nhận được cho IDA*. Khi các tọa độ phủ cả khối,
+  bảng chính **là** khoảng cách thật.
+* **IDA\*** cắt các nhánh thừa: hai nước liền nhau quanh cùng một trục thì giao hoán được
+  (R L = L R) hoặc gộp được (R R = R2). Vì vậy sau một nước, bộ giải bỏ qua cùng lớp đó, và
+  chỉ cho các lớp khác cùng trục đi theo một thứ tự cố định.
+
+## 4. 2x2x2 — lời giải ngắn nhất
+
+Giữ yên một góc, 7 góc còn lại tạo một quỹ đạo: `7! · 3⁷` ô bảng, trong đó 3.674.160 ô với
+tới được. Bộ giải duyệt BFS **toàn bộ** không gian này một lần (khoảng 1 giây), nên mọi trạng
+thái đều biết khoảng cách chính xác. IDA* với heuristic chính xác không bao giờ phải quay lui:
+cứ đi tới trạng thái gần đích hơn một nước.
+
+Test kiểm tra bảng với số liệu đã được công bố về số trạng thái ở mỗi khoảng cách:
+
+| Khoảng cách | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Số trạng thái | 1 | 9 | 54 | 321 | 1.847 | 9.992 | 50.136 | 227.536 | 870.072 | 1.887.748 | 623.800 | 2.644 |
+
+Dòng cuối chính là **"con số của Chúa" (God's number) của 2x2 là 11**: chỉ có 2.644 trạng thái
+cần đủ 11 nước.

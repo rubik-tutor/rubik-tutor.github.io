@@ -1,0 +1,122 @@
+"""Solvers for the puzzles of the generic model (twisty_solver.js), run under Node.
+
+The solver never looks at colours or geometry while it searches. It first turns the
+geometric model (one rotation per piece) into the classic *piece model* — which piece
+sits in which slot, turned how — by watching what each move does to a solved puzzle.
+The first group of tests checks that translation: moving the piece model must always
+agree with moving the geometric one. Then each puzzle's solver is checked on random
+scrambles, and against facts known from the literature (God's number, the number of
+positions at each distance).
+"""
+
+import json
+import shutil
+import subprocess
+from importlib import resources
+
+import pytest
+
+NODE = shutil.which("node")
+pytestmark = pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+WEB = resources.files("rubik.web")
+FILES = {name: str(WEB.joinpath(f"{name}.js")) for name in ("twisty", "puzzles", "twisty_solver")}
+
+
+def js(body: str):
+    script = (f"const T = require({json.dumps(FILES['twisty'])}); const P = require({json.dumps(FILES['puzzles'])});\n"
+              f"const S = require({json.dumps(FILES['twisty_solver'])});\n"
+              "let seed = 11; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;\n"
+              f"process.stdout.write(JSON.stringify((() => {{ {body} }})()));")
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+
+
+# -- the piece model -------------------------------------------------------------------------------
+@pytest.mark.parametrize("build, moves", [
+    ("P.cube(2)", "['U', 'R', 'F', 'D', 'L', 'B', 'x', 'y']"),
+    ("P.cube(4)", "['U', 'R', 'F', 'D', 'Rw', 'Uw', '2R', '2F']"),
+    ("P.pyraminx()", "['U', 'L', 'R', 'B', 'u', 'l']"),
+    ("P.skewb()", "['R', 'U', 'L', 'B']"),
+    ("P.megaminx()", "['U', 'F', 'R', 'BL', 'DBR', 'D']"),
+    ("P.mirror()", "['U', 'R', 'F', 'M', 'E', 'x']"),
+])
+def test_piece_model_moves_like_the_geometric_model(build, moves):
+    # Random sequences: read the state off the geometric puzzle, and compare it with the
+    # state the piece model reaches by its own move tables.
+    out = js(f"""
+        const p = {build}, names = {moves}, tokens = names.flatMap(n => [n, p.invert(n)]);
+        const model = S.pieceModel(p, tokens);
+        let state = S.solvedState(model), agree = 0;
+        for (let k = 0; k < 40; k++) {{
+            const t = tokens[Math.floor(rand() * tokens.length)];
+            p.apply(t); state = S.move(model, state, model.index[t]);
+            if (JSON.stringify(S.readState(model, p)) === JSON.stringify(state)) agree++;
+        }}
+        return agree;
+    """)
+    assert out == 40
+
+
+def test_orbits_are_found_from_the_moves():
+    # A Skewb's corners form two tetrads (every other corner). R, U and L turn about
+    # corners of the tetrad of the held up-front-right corner: they cycle the other
+    # tetrad. B turns about a corner of the other tetrad and cycles the 3 free corners of
+    # the held one's. So: centres (6), the other tetrad (4), 3 free corners, the held one.
+    out = js("""
+        const p = P.skewb(), model = S.pieceModel(p, ['R', 'U', 'L', 'B']);
+        return S.orbits(model).map(o => o.length).sort((a, b) => a - b);
+    """)
+    assert out == [1, 3, 4, 6]
+
+
+def test_a_rotated_puzzle_is_read_in_the_frame_of_its_reference_piece():
+    # After x y the 2x2 is solved, only held differently: in the frame of the
+    # reference corner it is the solved state, and the solution is empty.
+    out = js("""
+        const p = P.cube(2); p.apply('x'); p.apply("y'");
+        return S.solve('222', p).moves;
+    """)
+    assert out == []
+
+
+# -- 2x2x2 --------------------------------------------------------------------------------------------
+def test_2x2_distance_table_matches_the_known_counts():
+    # Positions of the 2x2 at each distance (half-turn metric), as published:
+    # 3,674,160 in all, God's number 11.
+    out = js("return S.distanceCounts('222');")
+    assert out == [1, 9, 54, 321, 1847, 9992, 50136, 227536, 870072, 1887748, 623800, 2644]
+
+
+def test_2x2_solutions_solve_and_are_optimal():
+    out = js("""
+        const def = P.LIST.find(d => d.id === '222'), results = [];
+        for (let k = 0; k < 12; k++) {
+            const p = def.build(), scramble = def.scramble(p, rand);
+            if (k % 3 === 0) { p.apply('x'); p.apply('z\\''); }   // held another way: still solvable
+            scramble.forEach(t => p.apply(t));
+            const sol = S.solve('222', p);
+            sol.moves.forEach(t => p.apply(t));
+            results.push([p.isSolved(), sol.moves.length, scramble.length, sol.optimal]);
+        }
+        // a short scramble must be undone in at most as many moves
+        const p = def.build(); ["R", "U'", "F2", "R"].forEach(t => p.apply(t));
+        const short = S.solve('222', p).moves.length;
+        return {results, short};
+    """)
+    for solved, length, scramble, optimal in out["results"]:
+        assert solved and optimal
+        assert length <= 11
+    assert out["short"] == 4
+
+
+def test_solve_reports_steps_for_the_lesson():
+    out = js("""
+        const p = P.cube(2); ["R", "U"].forEach(t => p.apply(t));
+        const s = S.solve('222', p);
+        return [s.count, s.steps.length, s.steps[0].moves, typeof s.steps[0].explanation];
+    """)
+    assert out == [2, 1, ["U'", "R'"], "string"]
+
+
+def test_puzzles_without_a_solver_say_so():
+    assert js("return [S.canSolve('222'), S.canSolve('nope')];") == [True, False]

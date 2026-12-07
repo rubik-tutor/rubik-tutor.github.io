@@ -54,6 +54,30 @@
       engine.postMessage({ id, name, payload });
     });
   }
+  // The other puzzles' solvers (twisty_solver.js) run in a second, classic worker,
+  // started on first use: its tables cost a second to build.
+  let solverWorker = null;
+  function solveIn(puzzleId, rot) {
+    if (!solverWorker) {
+      solverWorker = new Worker("static/twisty_worker.js");
+      solverWorker.onmessage = ({ data }) => {
+        const p = pending.get(data.id);
+        pending.delete(data.id);
+        if (data.error !== undefined) p.reject(new Error(data.error));
+        else p.resolve(data.result);
+      };
+      solverWorker.onerror = (event) => {
+        for (const p of pending.values()) p.reject(new Error("Bộ giải không chạy được: " + (event.message || "lỗi")));
+        pending.clear();
+        solverWorker = null;
+      };
+    }
+    return new Promise((resolve, reject) => {
+      const id = ++lastId;
+      pending.set(id, { resolve, reject });
+      solverWorker.postMessage({ id, puzzle: puzzleId, rot });
+    });
+  }
   function el(tag, cls, text) {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -78,14 +102,15 @@
   const is3 = () => !!puzzle.cube3;
   const model = () => models.get(puzzle.id);
 
-  /** Queue an animated move. `source` is "user", "undo", "playback" or "rewind". */
+  /** Queue an animated move. `source` is "user", "undo", "playback", "rewind" or "solve". */
   function perform(token, source = "user") {
     queued++;
     queue = queue.then(async () => {
       queued--;
       if (await view.animate(token, queued) === false) return refused(token);
-      if (source === "user") history.push(token);
+      if (source === "user" || source === "solve") history.push(token);
       if (!is3()) recordTrail(token, source);
+      if (source === "user" || source === "undo" || source === "rewind") solutionStale();
       if (source !== "playback" && playback) playback.stale = true;
       cubeChanged();
     });
@@ -694,15 +719,17 @@
   // -- the other puzzles (twisty.js) ------------------------------------------------------------
   /*
    * Every puzzle but the 3x3 runs on the generic model: a convex solid cut by planes
-   * (twisty.js, puzzles.js). No solver yet, so the panel teaches what the puzzle is and
-   * offers "rewind": the moves made since it was solved, inverted in reverse order
-   * ((ABC)⁻¹ = C⁻¹B⁻¹A⁻¹). Adjacent inverse moves cancel as they are recorded.
+   * (twisty.js, puzzles.js). The panel teaches what the puzzle is, solves it when its
+   * solver exists (twisty_solver.js, in a worker) and offers "rewind": the moves made
+   * since it was solved, inverted in reverse order ((ABC)⁻¹ = C⁻¹B⁻¹A⁻¹). Adjacent
+   * inverse moves cancel as they are recorded.
    */
   function recordTrail(token, source) {
     const trail = trails.get(puzzle.id);
     if (source === "rewind") { trail.pop(); return; }
     if (trail.length && model().invert(trail[trail.length - 1]) === token) trail.pop();
     else trail.push(token);
+    if (model().isSolved()) trail.length = 0;     // solved again: a new starting point
   }
   function refused(token) {
     if (is3()) return;
@@ -724,6 +751,7 @@
       moves.forEach((t) => m.apply(t));
       trails.set(puzzle.id, [...moves]);
       history.clear();
+      clearSolution();
       twisty.refresh();
       const out = $("twistyOut");
       out.replaceChildren(el("div", "notice", "Xáo trộn (" + moves.length + " nước):"));
@@ -736,6 +764,7 @@
       model().reset();
       trails.set(puzzle.id, []);
       history.clear();
+      clearSolution();
       twisty.refresh();
       $("twistyOut").replaceChildren();
       cubeChanged();
@@ -754,6 +783,92 @@
     $("twistyMethod").textContent = puzzle.method;
     $("twistyNotation").replaceChildren(...puzzle.notation.map((f) => el("li", "", f)));
     $("twistyOut").replaceChildren();
+    clearSolution();
+    const solvable = TwistySolver.canSolve(puzzle.id);
+    $("twistySolve").hidden = $("twistyHint").hidden = !solvable;
+    $("twistyNote").textContent = solvable
+      ? "“Giải” tìm lời giải bằng máy (chạy ngầm, không làm đứng trang). “Tua ngược” chỉ đi lại các nước đã " +
+        "xoay theo thứ tự ngược — một phép nghịch đảo, không phải bộ giải."
+      : "Bộ giải cho khối này đang được viết. Hiện có “Tua ngược”: đi lại các nước đã xoay theo thứ tự ngược — " +
+        "một phép nghịch đảo, không phải bộ giải.";
+  }
+
+  // -- solving the other puzzles -------------------------------------------------------------
+  let solution = null;      // {id, moves, cursor, stale}: the last solution shown
+  function clearSolution() { solution = null; $("twistySolution").replaceChildren(); }
+  function solutionStale() {
+    if (!solution || solution.stale) return;
+    solution.stale = true;
+    renderSolution();
+  }
+  async function askSolver() {
+    await queue;
+    const m = model();
+    if (m.isSolved()) return { moves: [], count: 0, steps: [], seconds: 0 };
+    return solveIn(puzzle.id, m.rot);
+  }
+  async function twistySolve() {
+    const out = $("twistySolution");
+    await busy($("twistySolve"), "Đang giải…", async () => {
+      try { showTwistySolution(await askSolver()); } catch (e) { notice(out, e.message, "bad"); }
+    });
+  }
+  async function twistyHint() {
+    const out = $("twistySolution");
+    await busy($("twistyHint"), "Đang nghĩ…", async () => {
+      try {
+        const data = await askSolver();
+        clearSolution();
+        if (!data.count) return notice(out, "Khối đã giải xong — không cần nước nào.", "good");
+        const box = el("div", "notice");
+        box.append(el("span", "", "Nước tiếp theo: "), moveChips([data.moves[0]]),
+                   el("span", "muted", data.optimal ? `Còn đúng ${data.count} nước tới đích (lời giải ngắn nhất).`
+                                                    : `Lời giải còn ${data.count} nước.`));
+        out.replaceChildren(box);
+      } catch (e) { notice(out, e.message, "bad"); }
+    });
+  }
+  function showTwistySolution(data) {
+    const out = $("twistySolution");
+    if (!data.count) { clearSolution(); return notice(out, "Khối đã giải xong — không cần nước nào.", "good"); }
+    solution = { id: puzzle.id, moves: data.moves, cursor: 0, stale: false };
+    const summary = el("div", "summary");
+    summary.append(el("span", "big", String(data.count)), el("span", "", "nước"),
+                   el("span", "muted", (data.optimal ? "ngắn nhất có thể · " : "") + `tìm trong ${data.seconds} giây`));
+    const player = el("div", "player");
+    const mk = (text, title, fn) => { const b = el("button", "", text); b.title = title; b.onclick = fn; player.appendChild(b); return b; };
+    mk("▶ Chạy hết", "Xoay hết các nước còn lại", () => advanceSolution(true)).className = "primary";
+    mk("▶| Một nước", "Xoay nước tiếp theo", () => advanceSolution(false));
+    player.appendChild(el("span", "status")).id = "twistyStatus";
+    const steps = el("div", "steps");
+    let offset = 0;
+    for (const s of data.steps) {
+      const card = el("div", "step");
+      const chips = el("div", "moves");
+      s.moves.forEach((m, i) => { const c = el("span", "move", m); c.id = "tm-" + (offset + i); chips.appendChild(c); });
+      offset += s.moves.length;
+      card.append(el("div", "title", s.title), chips, el("div", "explain", s.explanation));
+      steps.appendChild(card);
+    }
+    out.replaceChildren(summary, player, steps);
+    renderSolution();
+  }
+  function renderSolution() {
+    const s = solution;
+    if (!s || !$("twistyStatus")) return;
+    s.moves.forEach((_, i) => {
+      const c = $("tm-" + i);
+      if (c) c.className = "move" + (i < s.cursor ? " done" : "") + (i === s.cursor && !s.stale ? " current" : "");
+    });
+    $("twistyStatus").textContent = s.stale ? "Khối đã thay đổi — bấm “Giải” để tìm lời giải mới"
+                                            : s.cursor < s.moves.length ? `Nước ${s.cursor}/${s.moves.length}` : "Xong!";
+  }
+  function advanceSolution(all) {
+    const s = solution;
+    if (!s || s.stale || s.id !== puzzle.id) return;
+    const n = all ? s.moves.length - s.cursor : Math.min(1, s.moves.length - s.cursor);
+    for (let k = 0; k < n; k++) perform(s.moves[s.cursor++], "solve").then(renderSolution);
+    renderSolution();
   }
 
   /** Switch puzzle (a tab, or the URL's #id). The state of each puzzle is kept. */
@@ -838,6 +953,8 @@
     };
     $("twistyScrambleBtn").onclick = twistyScramble;
     $("rewind").onclick = rewind;
+    $("twistySolve").onclick = twistySolve;
+    $("twistyHint").onclick = twistyHint;
     $("scramble").onclick = async () => {
       if (!is3()) return twistyScramble();
       const s = await call("scramble", { length: 20 });

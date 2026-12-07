@@ -123,18 +123,20 @@
       <h2 id="twistyName"></h2>
       <p class="lead" id="twistyIntro"></p>
       <div class="form-row">
-        <button id="twistyScrambleBtn" class="primary">Xáo trộn</button>
+        <button id="twistyScrambleBtn">Xáo trộn</button>
+        <button id="twistySolve" class="primary">Giải</button>
+        <button id="twistyHint">Gợi ý 1 nước</button>
         <button id="rewind" title="Đi ngược lại mọi nước từ lúc khối còn nguyên">⏪ Tua ngược về khối đã giải</button>
       </div>
       <div id="twistyOut" class="out"></div>
+      <div id="twistySolution" class="out"></div>
       <h3>Bạn nên biết</h3>
       <ul id="twistyFacts"></ul>
       <h3>Cách giải</h3>
       <p id="twistyMethod"></p>
       <h3>Ký hiệu</h3>
       <ul id="twistyNotation"></ul>
-      <p class="muted">Gia sư (bộ giải, gợi ý, thư viện công thức) hiện có cho 3x3x3. Với khối này, “Tua ngược” chỉ
-        đi lại các nước đã xoay theo thứ tự ngược — một phép nghịch đảo, không phải bộ giải.</p>
+      <p class="muted" id="twistyNote"></p>
     </div>
   </section>
 </main>
@@ -144,6 +146,7 @@
 <script src="static/twisty.js"></script>
 <script src="static/puzzles.js"></script>
 <script src="static/twisty_renderer.js"></script>
+<script src="static/twisty_solver.js"></script>
 <script src="static/app_logic.js"></script>
 <script src="static/app.js"></script>
 </body>

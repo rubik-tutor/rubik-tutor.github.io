@@ -94,9 +94,14 @@ def test_every_asset_link_carries_the_content_version():
     assert re.fullmatch(r"[0-9a-f]{10}", v)
     refs = re.findall(r'(?:src|href)="(static/[^"]+)"', files["index.html"].decode())
     linked = {r.split("?")[0] for r in refs}
-    pages = {n for n in files if n.startswith("static/") and not n.startswith("static/engine/")}
+    workers = {"static/twisty_worker.js"}   # started by app.js, not linked by the page
+    pages = {n for n in files if n.startswith("static/") and not n.startswith("static/engine/")} - workers
     assert linked == pages and all(r.endswith("?v=" + v) for r in refs), refs
     assert f'"static/engine/worker.js?v={v}"' in files["static/app.js"].decode()
+    assert f'"static/twisty_worker.js?v={v}"' in files["static/app.js"].decode()
+    # the classic worker loads its scripts with importScripts: versioned too
+    loaded = re.findall(r'"([\w.]+\.js[^"]*)"', files["static/twisty_worker.js"].decode())
+    assert loaded and all(s.endswith("?v=" + v) for s in loaded), loaded
     for name, data in files.items():
         if name.startswith("static/engine/") and name.endswith(".js"):
             imports = re.findall(r'from "(\./[^"]+)"', data.decode())

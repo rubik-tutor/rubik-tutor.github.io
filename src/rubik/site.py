@@ -83,13 +83,17 @@ def _with_version(files: dict[str, bytes], version: str) -> dict[str, bytes]:
     so right after a deploy a browser could run a new ``app.js`` with an old
     ``renderer3d.js``. A version in every URL makes a deploy all-or-nothing: new
     content means new URLs, which no cache has seen. Covered: the page's scripts and
-    style sheet, the worker started by app.js, and the engine's module imports.
+    style sheet, the workers started by app.js, the engine's module imports and the
+    scripts the puzzle solver's worker loads.
     """
     tag = f"?v={version}"
     out = dict(files)
     out["index.html"] = re.sub(rb'((?:src|href)="static/[^"?]+)"', rb'\1' + tag.encode() + b'"', files["index.html"])
-    out["static/app.js"] = files["static/app.js"].replace(
-        b'"static/engine/worker.js"', b'"static/engine/worker.js' + tag.encode() + b'"')
+    out["static/app.js"] = files["static/app.js"]
+    for worker in (b"static/engine/worker.js", b"static/twisty_worker.js"):
+        out["static/app.js"] = out["static/app.js"].replace(b'"' + worker + b'"', b'"' + worker + tag.encode() + b'"')
+    # The puzzle solver's worker is a classic script: importScripts("twisty.js", ...).
+    out["static/twisty_worker.js"] = re.sub(rb'"(\w+\.js)"', rb'"\1' + tag.encode() + b'"', files["static/twisty_worker.js"])
     for name, data in files.items():
         if name.startswith("static/engine/") and name.endswith(".js"):
             out[name] = re.sub(rb'(from "\./[^"?]+\.js)"', rb'\1' + tag.encode() + b'"', data)
@@ -118,7 +122,8 @@ def _raw_files() -> dict[str, bytes]:
     }
     for name in ("app.js", "app_logic.js", "app.css"):
         files[f"static/{name}"] = app.joinpath(name).read_bytes()
-    for name in ("cube_model.js", "renderer3d.js", "twisty.js", "puzzles.js", "twisty_renderer.js"):
+    for name in ("cube_model.js", "renderer3d.js", "twisty.js", "puzzles.js", "twisty_renderer.js",
+                 "twisty_solver.js", "twisty_worker.js"):
         files[f"static/{name}"] = web.joinpath(name).read_bytes()
     for entry in sorted(web.joinpath("engine").iterdir(), key=lambda e: e.name):
         if entry.name.endswith(".js"):
