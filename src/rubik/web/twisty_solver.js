@@ -531,6 +531,57 @@ const TwistySolver = (() => {
       throw new Error("Square-1: no cube shape reachable");
     }
 
+    /**
+     * Many ways into a phase-2 cube shape, all with the fewest slashes. Phase 1 searches
+     * shapes (colours do not matter to it), so it keeps one path per shape; but two paths
+     * to one shape leave the colours in different states, and phase 2 may find one of
+     * them much shorter. So: BFS over shapes remembering every parent on a shortest path,
+     * walk back from the goal shapes to mark the shapes on such paths, then enumerate the
+     * paths themselves (at most `limit`). The "short" method runs phase 2 after each,
+     * bounded by the best total so far — the two-phase idea of trading time for length.
+     */
+    function phase1Many(start, limit) {
+      if (phase2Solvable(start)) return [{ path: [], state: start }];
+      const depth = new Map([[key(start), 0]]), parents = new Map(), goals = [];
+      let frontier = [start], d = 0;
+      while (frontier.length && !goals.length) {
+        d++;
+        const next = [];
+        for (const st of frontier) {
+          const ks = key(st);
+          for (const [a, b] of slashTurns(st)) {
+            const z = slash(turn(st, a, b)), k = key(z);
+            if (!depth.has(k)) {
+              depth.set(k, d); parents.set(k, new Set()); next.push(z);
+              if (phase2Solvable(z)) goals.push(k);
+            }
+            if (depth.get(k) === d) parents.get(k).add(ks);
+          }
+        }
+        frontier = next;
+      }
+      const on = new Set(goals);
+      for (let layer = goals; layer.length;) {
+        const up = [];
+        for (const k of layer) for (const pk of parents.get(k) || []) if (!on.has(pk)) { on.add(pk); up.push(pk); }
+        layer = up;
+      }
+      const out = [], path = [];
+      const walk = (st, i) => {
+        if (i === d) { if (phase2Solvable(st)) out.push({ path: path.slice(), state: st }); return; }
+        for (const [a, b] of slashTurns(st)) {
+          if (out.length >= limit) return;
+          const z = slash(turn(st, a, b)), k = key(z);
+          if (depth.get(k) !== i + 1 || !on.has(k)) continue;
+          path.push([a, b]);
+          walk(z, i + 1);
+          path.pop();
+        }
+      };
+      walk(start, 0);
+      return out;
+    }
+
     // -- phase 2: in cube shape --
     // Coordinates: c = rank of the corners' order, e = the edges', p = 3·align(top) +
     // align(bottom), mid. Every turn or slash permutes the 8 corner positions in a way
@@ -614,7 +665,7 @@ const TwistySolver = (() => {
       return P2;
     }
 
-    function phase2Search(st) {
+    function phase2Search(st, maxDepth = 30) {
       const { turns, slashes, solved, idx, cdist, edist } = phase2();
       const start = encode(st), path = [];
       let last = null;
@@ -633,14 +684,25 @@ const TwistySolver = (() => {
         }
         return false;
       };
-      for (let bound = 0; bound <= 30; bound++) if (dfs(start.c, start.e, start.p, start.mid, bound, true)) return { path, last: [last.a, last.b] };
+      for (let bound = 0; bound <= maxDepth; bound++) if (dfs(start.c, start.e, start.p, start.mid, bound, true)) return { path, last: [last.a, last.b] };
+      if (maxDepth < 30) return null;                        // nothing shorter than asked
       throw new Error("Square-1: phase 2 found nothing");
     }
 
-    function solve(puzzle) {
+    function solve(puzzle, method) {
       const started = Date.now();
       const st = read(puzzle);
-      const one = phase1(st), two = phase2Search(one.state);
+      let one = phase1(st), two = phase2Search(one.state);
+      if (method === "short") {
+        // Phase 2 only has to beat the best so far: its depth bound prunes the rest.
+        for (const cand of phase1Many(st, 400)) {
+          if (Date.now() - started > 4000) break;           // a time budget, like the 3x3's two-phase
+          const bound = one.path.length + two.path.length - cand.path.length - 1;
+          if (bound < 0) continue;
+          const t2 = phase2Search(cand.state, bound);
+          if (t2) { one = cand; two = t2; }
+        }
+      }
       const tokens = (path) => path.flatMap(([a, b]) => [...tokensOf(a, b), "/"]);
       const m1 = tokens(one.path), m2 = [...tokens(two.path), ...tokensOf(...two.last)];
       const steps = [];
@@ -658,7 +720,7 @@ const TwistySolver = (() => {
       return { steps, moves, count: moves.length, optimal: false, seconds: (Date.now() - started) / 1000 };
     }
 
-    return { read, applyToken, isCube, phase2Solvable, solve, goalKeys };
+    return { read, applyToken, isCube, phase2Solvable, solve, goalKeys, phase1, phase1Many, phase2Search };
   })();
 
   // -- piece by piece, then commutators (Megaminx, 4x4x4) ----------------------------------------
@@ -724,6 +786,18 @@ const TwistySolver = (() => {
     const axisId = model.parsed.map((p) => model.parsed.findIndex((q) => parallel(q.move.axis, p.move.axis)));
     const uLayer = new Set(X.uSlots);
     const tables = new Map();
+    /*
+     * In the last layer a piece's orientation counts from its U sticker: 0 = U colour up.
+     * (The model's orientation counts from whichever sticker comes first around the slot,
+     * which differs from slot to slot.) upIdx: which sticker of each U slot faces up.
+     * A twist in that convention: raw twist + up(from) - up(to), whatever the piece.
+     */
+    const upIdx = X.uSlots.map((j) => {
+      const n = slots[j].normals;
+      return n.reduce((best, v, i) => (dot(v, X.up) > dot(n[best], X.up) ? i : best), 0);
+    });
+    const kOf = X.uSlots.map((j) => slots[j].k);
+    const upTwist = (raw, from, to) => (((raw + upIdx[from] - upIdx[to]) % kOf[to]) + kOf[to]) % kOf[to];
 
     /** BFS distances over `coords` (each {size, next}) from the start values, with the moves `toks`. */
     function bfs(key, coords, start, toks) {
@@ -840,16 +914,16 @@ const TwistySolver = (() => {
     function placeAll(state, slotsToSolve, solved, moves) {
       for (const target of slotsToSolve) {
         const lift = (budget) => {
-          const up = place(state, target, solved, ["U"], 8, true, budget);
+          const up = place(state, target, solved, X.free || ["U"], 8, true, budget);
           if (!up) return null;
           let st = state;
           for (const m of up) st = move(model, st, m);
-          const down = place(st, target, solved, ["U"], 9, false, budget);
+          const down = place(st, target, solved, X.free || ["U"], 9, false, budget);
           return down && [...up, ...down];
         };
         const path = X.early(target)
           ? place(state, target, solved, X.allFaces, 8, false, 3e6) || lift(Infinity)
-          : place(state, target, solved, ["U"], 7, false, 3e5) || lift(3e5) ||
+          : place(state, target, solved, X.free || ["U"], 7, false, 3e5) || lift(3e5) ||
             place(state, target, solved, X.allFaces, 7, false, 2e6) || lift(Infinity);
         if (!path) throw new Error("không đặt được một viên");
         for (const m of path) state = move(model, state, m);
@@ -881,7 +955,6 @@ const TwistySolver = (() => {
       const solved = X.fixed.slice();
       const out = [];
       for (const stage of X.stages) {
-        if (stage.last) break;
         const moves = [];
         if (stage.sets) { const r = setStage(state, stage); state = r.state; moves.push(...r.path); }
         else state = placeAll(state, stage.slots, solved, moves);
@@ -894,7 +967,8 @@ const TwistySolver = (() => {
     let MACROS = null;
     const run = (seq) => { let st = solvedState(model); for (const t of seq) st = move(model, st, model.index[t]); return st; };
     /** Slots a sequence changes (a centre only if its colour changes). */
-    const changed = (st) => st.piece.map((p, j) => ((slots[j].k === 1 ? X.colour[p] !== X.colour[j] : p !== j || st.ori[j]) ? j : -1))
+    const ignore = new Set(X.ignore || []);
+    const changed = (st) => st.piece.map((p, j) => (!ignore.has(j) && (slots[j].k === 1 ? X.colour[p] !== X.colour[j] : p !== j || st.ori[j]) ? j : -1))
                                    .filter((j) => j >= 0);
     function macros() {
       if (MACROS) return MACROS;
@@ -905,7 +979,8 @@ const TwistySolver = (() => {
         if (!ch.length || ch.some((j) => !uLayer.has(j))) return;
         const key = u.map((j) => st.piece[j] + ":" + st.ori[j]).join(",");
         if (!found.has(key) || found.get(key).moves.length > moves.length) {
-          found.set(key, { moves, dest: u.map((j) => u.indexOf(st.piece.indexOf(j))), twist: u.map((j) => st.ori[st.piece.indexOf(j)]) });
+          const dest = u.map((j) => u.indexOf(st.piece.indexOf(j)));
+          found.set(key, { moves, dest, twist: u.map((j, i) => upTwist(st.ori[st.piece.indexOf(j)], i, dest[i])) });
         }
       };
       const xs = X.macroTokens, face = (t) => model.parsed[model.index[t]].name;
@@ -985,30 +1060,37 @@ const TwistySolver = (() => {
       return out;
     }
 
-    function solve(puzzle) {
+    /** The last-layer goals of a method (X.lastLayers: method id -> goals), default first. */
+    const goalsOf = (method) => (X.lastLayers ? X.lastLayers[method] || Object.values(X.lastLayers)[0] : []);
+
+    function solve(puzzle, method) {
       const started = Date.now();
       const Q = X.frame(puzzle);
       const first = firstLayers(readState(model, puzzle, Q));
       const u = X.uSlots;
-      let ll = { piece: u.map((j) => u.indexOf(first.state.piece[j])), ori: u.map((j) => first.state.ori[j]), k: u.map((j) => slots[j].k) };
-      const parts = [...first.stages];
-      for (const goal of X.lastLayer) { const r = finish(ll, goal); ll = r.ll; parts.push(r.moves); }
+      const piece = u.map((j) => u.indexOf(first.state.piece[j]));
+      let ll = { piece, ori: u.map((j, i) => upTwist(first.state.ori[j], piece[i], i)), k: kOf };
+      const parts = first.stages.map((moves, i) => ({ moves, title: X.stages[i].title, explanation: X.stages[i].explanation }));
+      for (const goal of goalsOf(method)) {
+        const r = finish(ll, goal);
+        ll = r.ll;
+        parts.push({ moves: r.moves, title: goal.title, explanation: goal.explanation });
+      }
       const steps = [];
-      parts.forEach((moves, i) => {
-        const ms = simplify(moves, X.order).map((t) => toPlayerFrame(puzzle, t, Q));
-        const st = X.stages[i];
-        if (ms.length) steps.push({ title: `${st.title} — ${ms.length} nước`, moves: ms, explanation: st.explanation });
-      });
+      for (const part of parts) {
+        const ms = simplify(part.moves, X.order).map((t) => toPlayerFrame(puzzle, t, Q));
+        if (ms.length) steps.push({ title: `${part.title} — ${ms.length} nước`, moves: ms, explanation: part.explanation });
+      }
       const moves = steps.flatMap((s) => s.moves);
       return { steps, moves, count: moves.length, optimal: false, seconds: (Date.now() - started) / 1000 };
     }
 
     /** For the tests: are the macros pure, and how far does each last-layer goal reach? */
-    function lastLayerReach() {
+    function lastLayerReach(method) {
       const list = macros();
       const pure = list.every((m) => changed(run(m.moves)).every((j) => uLayer.has(j)));
       const k = u0().k;
-      const reach = X.lastLayer.map((goal) => {
+      const reach = goalsOf(method).map((goal) => {
         const use = list.filter(goal.use), start = u0();
         const seen = new Set([goal.key(start)]);
         let frontier = [start];
@@ -1040,6 +1122,13 @@ const TwistySolver = (() => {
     ...extra,
   });
   const touches = (m, idx) => idx.some((i) => m.dest[i] !== i || m.twist[i]);
+  const twists = (m, idx) => idx.some((i) => m.twist[i]);
+  /** Goal: the pieces at positions `idx` all oriented (wherever they are). */
+  const oriGoal = (idx, extra = {}) => ({
+    key: (st) => idx.map((i) => st.ori[i]).join(","),
+    done: (st) => idx.every((i) => st.ori[i] === 0),
+    ...extra,
+  });
   const permParity = (list) => { let p = 0; for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (list[j] < list[i]) p ^= 1; return p; };
 
   /** The rotation taking the current positions of two centre-like pieces (indices) home. */
@@ -1075,6 +1164,7 @@ const TwistySolver = (() => {
       const edges = ui(2), corners = ui(3);
       X = {
         puzzle, tokens, model, faces, uSlots, avoid: ["D"], allFaces: FACES, order: 5,
+        up: norm(puzzle.pieces.find((q) => q.faces.filter((f) => f.color).length === 1 && q.faces.some((f) => f.color === "U")).center),
         fixed: slots.map((_, j) => j).filter((j) => slots[j].k === 1),           // the centres
         colour: slots.map((s) => s.piece),                                       // (no colour sets here)
         faceTokens: (f) => [0, 1, 2, 3].map((i) => FACES.indexOf(f) * 4 + i),
@@ -1095,20 +1185,34 @@ const TwistySolver = (() => {
           { title: "Vòng giữa: 5 góc và 10 cạnh", slots: around(["llu", "lu"], ["DR", "DBR", "B", "DBL", "DL"]),
             explanation: "Như trên, quanh mỗi mặt của vòng dưới lần lượt." },
           { title: "Vòng trên: 5 góc và 5 cạnh", slots: around(["luu", "uu"], UPPER), explanation: "Như trên, quanh mỗi mặt của vòng trên lần lượt." },
-          { title: "Lớp cuối — 5 cạnh", last: true,
-            explanation: "Máy tự tìm các commutator [X, Y] = X Y X⁻¹ Y⁻¹ chỉ đụng lớp U (X và Y chung đúng một ô ⇒ đổi " +
-                         "vòng 3 viên), rồi BFS trên các công thức đó: ít công thức nhất." },
-          { title: "Lớp cuối — 5 góc", last: true,
-            explanation: "Như trên, chỉ với các công thức không đụng tới cạnh lớp U: 3-cycle góc và cặp góc xoay ngược nhau." },
         ],
-        lastLayer: [llGoal(edges, { use: (m) => touches(m, edges) }),
-                    llGoal(corners, { use: (m) => touches(m, corners) && !touches(m, edges) })],
+        lastLayers: {
+          ll2: [
+            llGoal(edges, { use: (m) => touches(m, edges), title: "Lớp cuối — 5 cạnh",
+                            explanation: "Máy tự tìm các commutator [X, Y] = X Y X⁻¹ Y⁻¹ chỉ đụng lớp U (X và Y chung đúng " +
+                                         "một ô ⇒ đổi vòng 3 viên), rồi BFS trên các công thức đó: ít công thức nhất." }),
+            llGoal(corners, { use: (m) => touches(m, corners) && !touches(m, edges), title: "Lớp cuối — 5 góc",
+                              explanation: "Như trên, chỉ với các công thức không đụng tới cạnh lớp U: 3-cycle góc và cặp góc " +
+                                           "xoay ngược nhau." }),
+          ],
+          ll4: [
+            oriGoal(edges, { use: (m) => twists(m, edges), title: "Lớp cuối 1/4 — định hướng cạnh",
+                             explanation: "Chỉ quan tâm cạnh nào bị lật (2⁴ = 16 trường hợp): BFS trên các công thức máy tìm " +
+                                          "được, ít công thức nhất." }),
+            llGoal(edges, { use: (m) => touches(m, edges), title: "Lớp cuối 2/4 — hoán vị cạnh",
+                            explanation: "Đưa cạnh về đúng chỗ mà vẫn giữ hướng đã làm: BFS trên 3-cycle cạnh và xoay U." }),
+            oriGoal(corners, { use: (m) => twists(m, corners) && !touches(m, edges), title: "Lớp cuối 3/4 — định hướng góc",
+                               explanation: "Các công thức không đụng cạnh lớp U: cặp góc xoay ngược nhau [(A B A⁻¹ B⁻¹)ᵏ, Y]." }),
+            llGoal(corners, { use: (m) => touches(m, corners) && !touches(m, edges), title: "Lớp cuối 4/4 — hoán vị góc",
+                              explanation: "3-cycle góc không đụng cạnh lớp U; góc về đúng chỗ, giữ hướng đã làm." }),
+          ],
+        },
       };
       void SAME;
       K = kit(X);
       return K;
     }
-    return { solve: (p) => setupMega().solve(p), lastLayerReach: () => setupMega().lastLayerReach() };
+    return { solve: (p, method) => setupMega().solve(p, method), lastLayerReach: (method) => setupMega().lastLayerReach(method) };
   })();
 
   // -- 4x4x4 --------------------------------------------------------------------------------------
@@ -1157,7 +1261,7 @@ const TwistySolver = (() => {
       const wings = ui(2), corners = ui(3);
       const ref = slots.findIndex((s) => s.k === 3 && s.center.every((x) => x < 0));
       const X = {
-        puzzle, tokens, model, faces, uSlots, colour, avoid: ["D"], allFaces: outer, order: 4, fixed: [],
+        puzzle, tokens, model, faces, uSlots, colour, avoid: ["D"], allFaces: outer, order: 4, fixed: [], up: [0, 1, 0],
         sets: keep,
         // a face's moves: its outer turn and the inner slice next to it
         faceTokens: (f) => [...turnsOf(f), ...turnsOf("2" + f)].map((t) => model.index[t]),
@@ -1180,24 +1284,175 @@ const TwistySolver = (() => {
           { title: "Lớp dưới: 8 cạnh và 4 góc", slots: [...dEdges, ...dCorners],
             explanation: "Từng viên một bằng IDA*, giữ nguyên màu các tâm (bảng của từng tập màu) và các viên đã xong." },
           { title: "8 cạnh lớp giữa", slots: mid, explanation: "Như trên; viên kẹt ở xa được đưa lên lớp U trước." },
-          { title: "Lớp cuối — góc (và tính chẵn lẻ của cạnh)", last: true,
-            explanation: "Commutator do máy tự tìm, cộng hai công thức parity của 4x4: BFS cho góc vào chỗ, đồng thời đưa " +
-                         "hoán vị các cạnh về chẵn — nếu lẻ (“OLL parity”), chỉ công thức parity mới sửa được." },
-          { title: "Lớp cuối — 8 cạnh", last: true,
-            explanation: "Các 3-cycle cạnh thuần (không đụng góc), tìm bằng BFS: ít công thức nhất." },
         ],
-        lastLayer: [
-          llGoal(corners, { key: (st) => corners.map((i) => st.piece[i] * 4 + st.ori[i]).join(",") + "|" + permParity(wings.map((i) => st.piece[i])),
-                            done: (st) => corners.every((i) => st.piece[i] === i && st.ori[i] === 0) && !permParity(wings.map((i) => st.piece[i])),
-                            use: () => true }),
-          llGoal(wings, { use: (m) => touches(m, wings) && !touches(m, corners) }),
-        ],
+        lastLayers: {
+          ll2: [
+            llGoal(corners, { key: (st) => corners.map((i) => st.piece[i] * 4 + st.ori[i]).join(",") + "|" + permParity(wings.map((i) => st.piece[i])),
+                              done: (st) => corners.every((i) => st.piece[i] === i && st.ori[i] === 0) && !permParity(wings.map((i) => st.piece[i])),
+                              use: () => true, title: "Lớp cuối — góc (và tính chẵn lẻ của cạnh)",
+                              explanation: "Commutator do máy tự tìm, cộng hai công thức parity của 4x4: BFS cho góc vào chỗ, đồng thời " +
+                                           "đưa hoán vị các cạnh về chẵn — nếu lẻ (“OLL parity”), chỉ công thức parity mới sửa được." }),
+            llGoal(wings, { use: (m) => touches(m, wings) && !touches(m, corners), title: "Lớp cuối — 8 cạnh",
+                            explanation: "Các 3-cycle cạnh thuần (không đụng góc), tìm bằng BFS: ít công thức nhất." }),
+          ],
+          ll3: [
+            oriGoal(corners, { use: (m) => twists(m, corners), title: "Lớp cuối 1/3 — định hướng góc",
+                               explanation: "Chỉ quan tâm góc nào bị xoay (3³ = 27 trường hợp)." }),
+            llGoal(corners, { key: (st) => corners.map((i) => st.piece[i] * 4 + st.ori[i]).join(",") + "|" + permParity(wings.map((i) => st.piece[i])),
+                              done: (st) => corners.every((i) => st.piece[i] === i && st.ori[i] === 0) && !permParity(wings.map((i) => st.piece[i])),
+                              use: () => true, title: "Lớp cuối 2/3 — hoán vị góc (và parity)",
+                              explanation: "Công thức không xoay góc: đổi chỗ góc, đồng thời đưa hoán vị cạnh về chẵn — công thức " +
+                                           "parity được dùng ở đây nếu cần." }),
+            llGoal(wings, { use: (m) => touches(m, wings) && !touches(m, corners), title: "Lớp cuối 3/3 — 8 cạnh",
+                            explanation: "Các 3-cycle cạnh thuần (không đụng góc), tìm bằng BFS: ít công thức nhất." }),
+          ],
+        },
       };
       K = kit(X);
       return K;
     }
-    return { solve: (p) => setup4().solve(p), lastLayerReach: () => setup4().lastLayerReach() };
+    return { solve: (p, method) => setup4().solve(p, method), lastLayerReach: (method) => setup4().lastLayerReach(method) };
   })();
+
+  // -- Beginner methods for the small puzzles (the same machinery as Megaminx) ------------------
+  /*
+   * The optimal solvers answer "what is the shortest way?"; a learner also wants "how
+   * would a person do it?". kit(X) solves like a person: a first layer piece by piece,
+   * then the last layer with algorithms. Here it is described for three more puzzles.
+   * A Pyraminx's or Skewb's moves turn corners, not faces, so for them a slot's "faces"
+   * are the moves that touch it (kit only uses them to pick moves near a piece).
+   */
+  const IDENTITY = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const movesTouching = (model, names) => model.slots.map((_, j) => names.filter((n) => {
+    const i = model.index[n];
+    return model.dest[i][j] !== j || model.twist[i][j];
+  }));
+  /** Finish with an optimal solver on what is left (tips; the rest of a Skewb). */
+  function thenOptimal(id, puzzle, first, title, explanation) {
+    const copy = new T.Puzzle(puzzle.def);
+    copy.rot = puzzle.rot.slice();
+    first.moves.forEach((t) => copy.apply(t));
+    const rest = solve(id, copy, "optimal");
+    const steps = [...first.steps, ...rest.steps.filter((s) => s.moves.length).map((s) => ({ ...s, title: title(s.moves.length), explanation }))];
+    const moves = steps.flatMap((s) => s.moves);
+    return { steps, moves, count: moves.length, optimal: false, seconds: first.seconds + rest.seconds };
+  }
+
+  const cube2 = (() => {
+    let K = null;
+    function setup2() {
+      if (K) return K;
+      const puzzle = P.cube(2), outer = ["U", "R", "F", "D", "L", "B"], turnsOf = (f) => [f, f + "2", f + "'"];
+      const tokens = outer.flatMap(turnsOf), model = pieceModel(puzzle, tokens), slots = model.slots;
+      const faces = slots.map((s) => puzzle.pieces[s.piece].faces.filter((f) => f.color).map((f) => f.color));
+      const ref = slots.findIndex((s) => s.center.every((x) => x < 0));
+      const all = slots.map((_, j) => j), uSlots = all.filter((j) => faces[j].includes("U"));
+      const corners = uSlots.map((_, i) => i);
+      K = kit({
+        puzzle, tokens, model, faces, uSlots, colour: faces.map((f) => f[0]), avoid: ["D"], allFaces: outer, order: 4,
+        fixed: [ref], up: [0, 1, 0], early: () => false,
+        faceTokens: (f) => turnsOf(f).map((t) => model.index[t]),
+        frame: (p) => transpose(p.rot[slots[ref].piece]),
+        macroTokens: tokens, uTurns: ["U", "U2", "U'"],
+        knownAlgs: ["R U R' U R U2 R'", "R U2 R' U' R U' R'",                    // Sune, Anti-Sune
+                    "R U R' U' R' F R2 U' R' U' R U R' F'",                       // T-perm: two neighbours swap
+                    "F R U' R' U' R U R' F' R U R' U' R' F R F'"],                // Y-perm: two diagonal swap
+        stages: [{ title: "Lớp đầu: 3 góc mặt dưới", slots: all.filter((j) => faces[j].includes("D") && j !== ref),
+                   explanation: "Góc Dưới-Trái-Sau đứng yên làm mốc (nó quyết định màu từng mặt). Ba góc còn lại của mặt " +
+                                "dưới, từng viên một: IDA* với các nước quanh viên, giữ các góc đã xong." }],
+        lastLayers: {
+          lbl: [
+            oriGoal(corners, { use: (m) => twists(m, corners), title: "Lớp cuối — định hướng 4 góc (OLL)",
+                               explanation: "Đưa màu mặt trên lên trên, góc ở đâu cũng được. Ứng viên: Sune, Anti-Sune và " +
+                                            "các commutator máy tự tìm; BFS chọn ít công thức nhất." }),
+            llGoal(corners, { use: (m) => touches(m, corners), title: "Lớp cuối — hoán vị 4 góc (PLL)",
+                              explanation: "Đổi chỗ góc mà giữ hướng: T-perm (hai góc kề), Y-perm (hai góc chéo), xoay U." }),
+          ],
+        },
+      });
+      return K;
+    }
+    return { solve: (p, method) => setup2().solve(p, method), lastLayerReach: (method) => setup2().lastLayerReach(method) };
+  })();
+
+  const pyraminxLBL = (() => {
+    let K = null;
+    function setupP() {
+      if (K) return K;
+      const puzzle = P.pyraminx(), names = ["U", "L", "R", "B"];
+      const tokens = names.flatMap((n) => [n, n + "'"]), model = pieceModel(puzzle, tokens), slots = model.slots;
+      const faces = movesTouching(model, names);
+      const all = slots.map((_, j) => j), tips = all.filter((j) => Math.hypot(...slots[j].center) > 1.2);
+      const big = all.filter((j) => !tips.includes(j));
+      const uSlots = big.filter((j) => faces[j].includes("U"));
+      K = kit({
+        puzzle, tokens, model, faces, uSlots, colour: all, avoid: [], allFaces: names, order: 3, fixed: [],
+        ignore: tips, up: [0, 1, 0], early: () => false,
+        faceTokens: (n) => [model.index[n], model.index[n + "'"]],
+        frame: () => IDENTITY,
+        macroTokens: tokens, uTurns: ["U", "U'"],
+        knownAlgs: ["R' L R L'", "L R' L' R", "R U' R' U' R U' R'", "L' U L U L' U L"],
+        stages: [{ title: "Lớp đáy: 3 tâm và 3 cạnh", slots: big.filter((j) => !uSlots.includes(j)),
+                   explanation: "Mặt đáy, từng viên một: xoay ba tâm ba màu cho khớp, rồi chèn ba cạnh quanh đáy. " +
+                                "IDA* với các nước quanh viên, giữ các viên đã xong." }],
+        lastLayers: {
+          lbl: [llGoal(uSlots.map((_, i) => i), {
+            use: () => true, title: "Lớp trên: 3 cạnh và tâm trên",
+            explanation: "Các commutator máy tự tìm (như R U' R' U' R U' R': đổi vòng 3 cạnh) và xoay U; BFS chọn ít công " +
+                         "thức nhất." })],
+        },
+      });
+      return K;
+    }
+    return {
+      solve: (p) => thenOptimal("pyraminx", p, setupP().solve(p), (n) => `4 chóp — ${n} nước`,
+                                "Mỗi chóp xoay riêng: chỉnh cho khớp với tâm ba màu bên dưới, nhiều nhất 1 nước mỗi chóp. " +
+                                "(Người giải thường chỉnh chóp trước tiên; làm sau cùng cũng được, vì các nước khác mang " +
+                                "chóp theo cùng tâm của nó.)"),
+      lastLayerReach: () => setupP().lastLayerReach(),
+    };
+  })();
+
+  const skewbLBL = (() => {
+    let K = null;
+    function setupS() {
+      if (K) return K;
+      const puzzle = P.skewb(), names = ["R", "U", "L", "B"];
+      const tokens = names.flatMap((n) => [n, n + "'"]), model = pieceModel(puzzle, tokens), slots = model.slots;
+      const faces = movesTouching(model, names);
+      const colours = slots.map((s) => puzzle.pieces[s.piece].faces.filter((f) => f.color).map((f) => f.color));
+      const all = slots.map((_, j) => j), ref = all.find((j) => !faces[j].length);   // no move touches it
+      const top = all.filter((j) => colours[j].includes("U") && j !== ref);
+      K = kit({
+        puzzle, tokens, model, faces, uSlots: all.filter((j) => !colours[j].includes("U")), colour: colours.map((c) => c[0]),
+        avoid: [], allFaces: names, free: names, order: 3, fixed: [ref], up: [0, 1, 0], early: () => false,
+        faceTokens: (n) => [model.index[n], model.index[n + "'"]],
+        frame: (p) => transpose(p.rot[slots[ref].piece]),
+        stages: [{ title: "Một mặt: tâm trắng và 4 góc", slots: top,
+                   explanation: "Góc Trên-Trước-Phải đứng yên làm mốc. Tâm mặt trên rồi từng góc của mặt đó, mỗi viên " +
+                                "một lần tìm IDA*, giữ các viên đã xong." }],
+      });
+      return K;
+    }
+    return {
+      solve: (p) => thenOptimal("skewb", p, setupS().solve(p), (n) => `Phần còn lại — ${n} nước`,
+                                "4 góc và 5 tâm còn lại: lời giải ngắn nhất từ đây (bộ giải tối ưu), nên có thể tạm phá " +
+                                "mặt vừa làm rồi dựng lại."),
+    };
+  })();
+
+  /** The methods of each puzzle's solver, the first one by default. */
+  const METHODS = {
+    "222": [["optimal", "Ngắn nhất (tối ưu)"], ["lbl", "Từng lớp — người mới: lớp đầu, định hướng, hoán vị"]],
+    pyraminx: [["optimal", "Ngắn nhất (tối ưu)"], ["lbl", "Từng lớp — người mới: lớp đáy, lớp trên, chóp"]],
+    skewb: [["optimal", "Ngắn nhất (tối ưu)"], ["lbl", "Người mới — một mặt trước, rồi phần còn lại"]],
+    mirror: [["cfop:4LLL", "CFOP — 4 lần nhìn lớp cuối (người mới)"], ["cfop:full-pll", "CFOP — đủ 21 PLL"],
+             ["twophase", "Hai pha Kociemba (gần tối ưu)"], ["optimal", "Ngắn nhất (IDA*) — có thể mất lâu"]],
+    sq1: [["fast", "Hai pha — tìm nhanh"], ["short", "Hai pha — ít lần “/” hơn (tìm lâu hơn)"]],
+    megaminx: [["ll2", "Từng lớp — lớp cuối 2 bước (cạnh, rồi góc)"], ["ll4", "Từng lớp — lớp cuối 4 bước (như 4LLL)"]],
+    "444": [["ll2", "Tâm, từng lớp — lớp cuối 2 bước"], ["ll3", "Tâm, từng lớp — lớp cuối 3 bước"]],
+  };
+  const methodsOf = (id) => (METHODS[id] || []).map(([mid, label]) => ({ id: mid, label }));
 
   // -- Mirror: the 3x3 engine on virtual colours ------------------------------------------------
   /*
@@ -1343,12 +1598,14 @@ const TwistySolver = (() => {
    * Moves (as the puzzle is held) that turn a Mirror cube's centres home after `moves`
    * (a 3x3 solution already turned to the player's frame); Q: cube3View's frame.
    */
-  function mirrorCentres(puzzle, moves, Q) {
+  function mirrorCentres(puzzle, moves) {
     const p = P.mirror();
     p.rot = puzzle.rot.slice();
     moves.forEach((t) => p.apply(t));
-    const spins = centreSpins(p, Q);
-    return fromCube3(puzzle, centreFix(spins), Q);
+    // The solution may turn the whole cube (CFOP's x2) or move centres (r, M): read the
+    // frame again from where the centres are now.
+    const Q2 = cube3View(p).frame;
+    return fromCube3(p, centreFix(centreSpins(p, Q2)), Q2);
   }
 
   /** 3x3 moves found for cube3View(puzzle), as moves of `puzzle` held as it is. */
@@ -1359,10 +1616,14 @@ const TwistySolver = (() => {
   const canSolve = (id) => engineOf(id) !== null;
 
   /** Solve `puzzle` (a Twisty.Puzzle of solver `id`): {steps, moves, count, optimal, seconds}. */
-  function solve(id, puzzle) {
-    if (id === "sq1") return square1.solve(puzzle);
-    if (id === "megaminx") return megaminx.solve(puzzle);
-    if (id === "444") return cube4.solve(puzzle);
+  /** Solve puzzle `id` with one of its methods (methodsOf; the first one by default). */
+  function solve(id, puzzle, method) {
+    if (id === "sq1") return square1.solve(puzzle, method);
+    if (id === "megaminx") return megaminx.solve(puzzle, method);
+    if (id === "444") return cube4.solve(puzzle, method);
+    if (method === "lbl" && id === "222") return cube2.solve(puzzle, "lbl");
+    if (method === "lbl" && id === "pyraminx") return pyraminxLBL.solve(puzzle);
+    if (method === "lbl" && id === "skewb") return skewbLBL.solve(puzzle);
     const started = Date.now();
     const solver = setup(id), Q = frameOf(solver, puzzle);
     let state = readState(solver.stages[0].model, puzzle, Q);
@@ -1422,7 +1683,7 @@ const TwistySolver = (() => {
 
   return { pieceModel, readState, solvedState, move, orbits, rank, unrank, solve, canSolve, engineOf, distanceCounts,
            countPositions, setup, cube3View, fromCube3, toPlayerFrame, square1, megaminx, cube4,
-           mirrorCentreAlgs, centreSpins, centreFix, mirrorCentres };
+           mirrorCentreAlgs, centreSpins, centreFix, mirrorCentres, methodsOf, cube2, pyraminxLBL, skewbLBL };
 })();
 
 if (typeof module !== "undefined") module.exports = TwistySolver;

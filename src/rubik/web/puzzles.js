@@ -280,7 +280,7 @@ const Puzzles = (() => {
    */
   const LIST = [
     { id: "222", label: "2x2x2", name: "Khối 2x2x2", build: () => cube(2),
-      solver: "Máy tìm lời giải ngắn nhất có thể — không bao giờ quá 11 nước — nhờ bảng khoảng cách của cả 3.674.160 trạng thái.",
+      solver: "“Ngắn nhất”: lời giải tối ưu (không bao giờ quá 11 nước), nhờ bảng khoảng cách của cả 3.674.160 trạng thái. “Từng lớp”: cách người mới giải — lớp đầu, rồi định hướng và hoán vị 4 góc lớp cuối bằng Sune, T-perm, Y-perm.",
       pad: faceTurns(["U", "R", "F", "D", "L", "B"]), more: prime(["x", "y", "z"]), keys: "URFDLBXYZ",
       scramble: (p, rand) => randomMoves(p, ["U", "R", "F"], 11, rand),
       intro: "Chỉ có 8 viên góc: không tâm, không cạnh. Vì không có tâm cố định, màu của mỗi mặt do chính các " +
@@ -293,7 +293,7 @@ const Puzzles = (() => {
       notation: [CUBE_NOTE] },
     { id: "333", label: "3x3x3", name: "Khối 3x3x3", cube3: true },
     { id: "444", label: "4x4x4", name: "Khối 4x4x4", build: () => cube(4),
-      solver: "Máy giải như người: ghép tâm theo màu, rồi từng lớp từng viên, lớp cuối bằng commutator và công thức parity. Mất vài giây.",
+      solver: "Máy giải như người: ghép tâm theo màu, rồi từng lớp từng viên; lớp cuối bằng commutator và công thức parity, chia 2 hoặc 3 bước. Mất vài giây.",
       pad: faceTurns(["U", "R", "F", "D", "L", "B"]),
       more: [...prime(["Uw", "Rw", "Fw", "Dw", "Lw", "Bw"]), ...prime(["2U", "2R", "2F", "2D", "2L", "2B"]), ...prime(["x", "y", "z"])],
       keys: "URFDLBXYZ",
@@ -306,7 +306,7 @@ const Puzzles = (() => {
               "Nút “Giải” làm tâm trước rồi đi từng lớp (cạnh và góc từng viên), lớp cuối bằng commutator và công thức parity.",
       notation: [CUBE_NOTE, "Rw: hai lớp bên phải cùng lúc (còn viết r). 2R: chỉ lớp thứ hai từ bên phải."] },
     { id: "pyraminx", label: "Pyraminx", name: "Pyraminx", build: pyraminx, columns: 4,
-      solver: "Máy tìm lời giải ngắn nhất: lớp lớn trước (tối đa 11 nước), 4 chóp sau.",
+      solver: "“Ngắn nhất”: lời giải tối ưu (lớp lớn tối đa 11 nước, rồi 4 chóp). “Từng lớp”: lớp đáy, lớp trên bằng công thức, chóp sau cùng.",
       pad: prime(["U", "L", "R", "B"]), more: prime(["u", "l", "r", "b"]), keys: "ULRB",
       scramble: pyraminxScramble,
       intro: "Khối tứ diện, xoay quanh 4 đỉnh. Mỗi đỉnh có một “chóp” (tip) xoay riêng, nằm trong một lớp lớn hơn.",
@@ -317,7 +317,7 @@ const Puzzles = (() => {
       notation: ["U L R B: xoay lớp lớn quanh đỉnh Trên, Trái, Phải, Sau ⅓ vòng, chiều kim đồng hồ khi nhìn vào " +
                  "đỉnh đó. u l r b: chỉ xoay chóp."] },
     { id: "mirror", label: "Mirror", name: "Mirror cube", build: mirror,
-      solver: "Máy coi Mirror như một khối 3x3 (mỗi viên mang “màu ảo” của chỗ nó), giải bằng hai pha Kociemba, rồi xoay các tâm về đúng hướng.",
+      solver: "Máy coi Mirror như khối 3x3 (mỗi viên mang “màu ảo” của chỗ nó) và giải bằng phương pháp bạn chọn — như ở tab 3x3 — rồi xoay các tâm về đúng hướng.",
       pad: faceTurns(["U", "R", "F", "D", "L", "B"]), more: prime(["M", "E", "S", "x", "y", "z"]), keys: "URFDLBMESXYZ",
       scramble: (p, rand) => randomMoves(p, ["U", "R", "F", "D", "L", "B"], 20, rand),
       intro: "Cơ chế y hệt 3x3, nhưng mọi viên cùng một màu, và mỗi lớp dày mỏng khác nhau. Xáo lên, khối biến " +
@@ -332,7 +332,7 @@ const Puzzles = (() => {
               "rồi xoay các tâm về đúng hướng bằng các công thức chỉ đụng tới tâm.",
       notation: [CUBE_NOTE, "M E S: lớp giữa (theo chiều L, D, F)."] },
     { id: "megaminx", label: "Megaminx", name: "Megaminx", build: megaminx,
-      solver: "Máy giải như người: từng lớp từ dưới lên, mỗi lần một viên; lớp cuối bằng commutator máy tự tìm. Mất vài giây.",
+      solver: "Máy giải như người: từng lớp từ dưới lên, mỗi lần một viên; lớp cuối bằng commutator máy tự tìm, chia 2 bước (cạnh, góc) hoặc 4 bước (định hướng, hoán vị). Mất vài giây.",
       pad: prime(["U", "F", "R", "L", "BR", "BL"]), more: [...prime(["DR", "DL", "DBR", "DBL", "B", "D"]), "R++", "R--", "D++", "D--"],
       keys: "UFRLBD",
       scramble: (p, rand) => megaminxScramble(rand),
@@ -344,7 +344,7 @@ const Puzzles = (() => {
       notation: ["U F R L BR BL / DR DL DBR DBL B D: xoay mặt đó ⅕ vòng; 2 là ⅖ vòng.",
                  "R++ / R--: xoay ⅖ vòng cả khối trừ mặt L; D++ / D--: cả khối trừ mặt U (kiểu xáo Pochmann của WCA)."] },
     { id: "skewb", label: "Skewb", name: "Skewb", build: skewb, columns: 4,
-      solver: "Máy tìm lời giải ngắn nhất có thể — không bao giờ quá 11 nước.",
+      solver: "“Ngắn nhất”: lời giải tối ưu (không bao giờ quá 11 nước). “Người mới”: làm một mặt trước, từng viên, rồi phần còn lại.",
       pad: prime(["R", "U", "L", "B"]), more: [], keys: "RULB",
       scramble: (p, rand) => randomMoves(p, ["R", "U", "L", "B"], 11, rand, [1, -1]),
       intro: "Hình lập phương, nhưng các mặt cắt đi qua tâm và vuông góc với đường chéo. Mỗi nước xoay nửa khối " +
@@ -355,7 +355,7 @@ const Puzzles = (() => {
       notation: ["R U L B: xoay quanh đỉnh Dưới-Phải-Sau, Trên-Trái-Sau, Dưới-Trái-Trước, Dưới-Trái-Sau, ⅓ vòng " +
                  "chiều kim đồng hồ khi nhìn vào đỉnh đó."] },
     { id: "sq1", label: "Square-1", name: "Square-1", build: square1, columns: 5,
-      solver: "Máy giải theo hai pha: đưa về hình lập phương (đúng tính chẵn lẻ), rồi xếp màu mà không phá hình.",
+      solver: "Hai pha: đưa về hình lập phương (đúng tính chẵn lẻ), rồi xếp màu mà không phá hình. Phương pháp thứ hai thử nhiều đường vào hình lập phương và giữ lời giải ít lần “/” nhất.",
       pad: ["U", "U'", "D", "D'", "/"], more: ["U3", "U-3", "D3", "D-3", "U6"], keys: "UD",
       scramble: (p, rand) => square1Scramble(p, rand),
       text: square1Text,

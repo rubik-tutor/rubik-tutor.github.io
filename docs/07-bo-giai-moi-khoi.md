@@ -250,3 +250,51 @@ chúng: chỉ đụng lớp U, và tâm giữ đúng màu. Lớp cuối giải t
 
 Lời giải thường dài **150–200 nước**, tìm trong khoảng 3–10 giây (trong worker). Lời giải này dài
 hơn của người giải giỏi, nhưng mỗi bước đều có lý do rõ ràng.
+
+## 12. Chọn phương pháp — như ở khối 3x3
+
+Tab "Giải" của mỗi khối có ô **Phương pháp**, giống ô CFOP / hai pha / ngắn nhất của 3x3.
+Danh sách nằm trong `methodsOf(id)` (`twisty_solver.js`); phương pháp đầu tiên là mặc định, và
+app nhớ lựa chọn của từng khối.
+
+| Khối | Các phương pháp |
+|---|---|
+| 2x2x2 | ngắn nhất · **từng lớp**: lớp đầu, rồi định hướng 4 góc (OLL), rồi hoán vị (PLL) |
+| Pyraminx | ngắn nhất · **từng lớp**: lớp đáy, lớp trên bằng công thức, chóp sau cùng |
+| Skewb | ngắn nhất · **người mới**: một mặt từng viên, rồi phần còn lại |
+| Mirror | đúng bốn phương pháp của 3x3: CFOP 4LLL, CFOP đủ PLL, hai pha, ngắn nhất |
+| Square-1 | hai pha nhanh · hai pha **ít lần "/" hơn** |
+| Megaminx | lớp cuối 2 bước · lớp cuối **4 bước** (định hướng cạnh, hoán vị cạnh, định hướng góc, hoán vị góc) |
+| 4x4x4 | lớp cuối 2 bước · lớp cuối **3 bước** (định hướng góc, hoán vị góc + parity, cạnh) |
+
+**Phương pháp người mới dùng chung bộ máy của Megaminx.** `kit(X)` không gắn với mặt nào: với
+Pyraminx và Skewb, nước xoay quay quanh *đỉnh* chứ không quanh mặt. Vì vậy "các mặt" của một ô
+được hiểu là *các nước chạm vào ô đó*, và kit chỉ dùng chúng để chọn nước quanh một viên. Chóp
+Pyraminx được bỏ qua (`ignore`) trong lúc làm hai lớp, rồi chỉnh sau cùng bằng bộ giải tối ưu.
+Phần còn lại của Skewb cũng vậy.
+
+**Một lỗi gặp khi chia lớp cuối thành nhiều bước.** Bước "định hướng" cần biết viên đã đúng
+hướng hay chưa, tức là màu U có nằm trên không. Nhưng hướng 0 của mô hình (mục 1) lại đếm từ ô
+màu *đầu tiên theo chiều quanh ô*, và ô màu đó khác nhau giữa các ô. Lúc đầu bước "hoán vị góc"
+chỉ đi tới được 1 trạng thái, vì công thức nào cũng bị coi là "xoay góc". Cách sửa: ở lớp cuối,
+hướng được đếm từ ô màu hướng lên (`upIdx`). Khi đổi quy ước, mỗi công thức cũng đổi: độ xoay
+mới = độ xoay cũ + `up(từ ô)` − `up(tới ô)`, *không phụ thuộc viên nào*, nên chỉ cần đổi các công
+thức một lần. Test kiểm tra mỗi bước đi tới đủ mọi trường hợp của nó, ví dụ 2x2: 27 cách định
+hướng rồi 648 = 4!·3³ trạng thái; Megaminx 4 bước: 16, 960, 81, 4.860.
+
+**Mirror với CFOP.** CFOP xoay cả khối (`x2`) và dùng nước xoay rộng (`r`, `f`), nên các tâm
+đổi chỗ. Vì vậy bước xoay tâm (mục 8) đọc lại hệ quy chiếu sau khi đã chạy lời giải 3x3. Test chậm
+giải Mirror bằng CFOP của Python với cross ở mặt dưới và cả ở mặt trên.
+
+**Square-1 "ít lần / hơn".** Pha 1 tìm theo *hình dạng*, nên mỗi hình chỉ giữ một đường. Nhưng
+hai đường tới cùng một hình để lại màu khác nhau, và pha 2 có thể ngắn hơn hẳn với một trong
+hai. Phương pháp thứ hai làm thế này:
+
+1. BFS trên các hình dạng, nhớ **mọi** cha nằm trên một đường ngắn nhất.
+2. Đi ngược từ các hình đích để đánh dấu những hình nằm trên các đường ấy.
+3. Liệt kê các đường (tối đa 400) và chạy pha 2 cho từng đường, với giới hạn độ sâu "phải ngắn
+   hơn lời giải tốt nhất hiện có". Giới hạn này cắt bỏ phần lớn công việc.
+
+Trên 8 bản xáo, số lần "/" trung bình giảm từ 12,5 xuống 11,5, đổi lại thời gian tìm khoảng 1,4
+giây thay vì 0,5 giây. Đây là cùng ý tưởng đánh đổi giữa thời gian và độ dài như thuật toán hai
+pha của 3x3.

@@ -57,7 +57,7 @@
   // The other puzzles' solvers (twisty_solver.js) run in a second, classic worker,
   // started on first use: its tables cost a second to build.
   let solverWorker = null;
-  function solveIn(puzzleId, rot) {
+  function solveIn(puzzleId, rot, method) {
     if (!solverWorker) {
       solverWorker = new Worker("static/twisty_worker.js");
       solverWorker.onmessage = ({ data }) => {
@@ -75,7 +75,7 @@
     return new Promise((resolve, reject) => {
       const id = ++lastId;
       pending.set(id, { resolve, reject });
-      solverWorker.postMessage({ id, puzzle: puzzleId, rot });
+      solverWorker.postMessage({ id, puzzle: puzzleId, rot, method });
     });
   }
   function el(tag, cls, text) {
@@ -1074,6 +1074,7 @@
     $("twistyNotation").replaceChildren(...puzzle.notation.map((f) => el("li", "", f)));
     $("twistyEditNotation").replaceChildren(...puzzle.notation.map((f) => el("li", "", f)));
     $("twistySolveLead").textContent = puzzle.solver || puzzle.intro;
+    fillMethods();
     const sample = puzzle.scramble(puzzle.build(), Math.random).slice(0, 8);
     $("twistyScrambleText").placeholder = "Ví dụ: " + (puzzle.text ? puzzle.text(sample) : sample.join(" "));
     $("twistyScrambleText").value = "";
@@ -1119,23 +1120,41 @@
     solution.stale = true;
     renderSolution();
   }
+  /** The method picked for the current puzzle (remembered per puzzle). */
+  const METHOD_KEY = "rubik-tutor.methods";
+  let methodChoice = {};
+  try { methodChoice = JSON.parse(localStorage.getItem(METHOD_KEY)) || {}; } catch (e) { /* defaults */ }
+  function twistyMethod() {
+    const list = TwistySolver.methodsOf(puzzle.id);
+    return list.some((m) => m.id === methodChoice[puzzle.id]) ? methodChoice[puzzle.id] : list.length ? list[0].id : undefined;
+  }
+  function fillMethods() {
+    const select = $("twistyMethod"), list = TwistySolver.methodsOf(puzzle.id);
+    select.replaceChildren(...list.map((m) => Object.assign(el("option", "", m.label), { value: m.id })));
+    select.value = twistyMethod();
+    select.closest("label").hidden = list.length < 2;
+  }
   async function askSolver() {
     await queue;
     const m = model();
     if (m.isSolved()) return { moves: [], count: 0, steps: [], seconds: 0 };
-    if (TwistySolver.engineOf(puzzle.id) !== "cube3") return solveIn(puzzle.id, m.rot);
+    const method = twistyMethod();
+    if (TwistySolver.engineOf(puzzle.id) !== "cube3") return solveIn(puzzle.id, m.rot, method);
     // A 3x3 mechanism (Mirror): the 3x3 engine solves its virtual colours (two-phase),
     // and the moves are turned back to the way the puzzle is held.
     const view3 = TwistySolver.cube3View(m);
-    const data = await call("solve", { facelets: view3.facelets, method: "twophase" });
+    // The 3x3 engine's own methods; CFOP builds its cross on the bottom face (D).
+    const [base, ll] = method.split(":");
+    const data = await call("solve", { facelets: view3.facelets, method: base, ll, cross: "D" });
     const steps = data.steps.filter((s) => s.moves.length).map((s, i) => ({
       title: s.title, moves: TwistySolver.fromCube3(m, s.moves, view3.frame),
-      explanation: (i ? "" : "Mỗi viên mang “màu ảo” của ô nhà nó trên khối 3x3, rồi bộ giải hai pha Kociemba " +
-                              "của 3x3 giải nó. ") + s.explanation,
+      explanation: (i ? "" : "Mỗi viên mang “màu ảo” của ô nhà nó trên khối 3x3, rồi bộ giải 3x3 giải nó. Tên màu " +
+                              "dưới đây là màu ảo, theo vị trí khi khối đã giải: trắng = mặt trên, vàng = mặt dưới, xanh lá = " +
+                              "trước, xanh dương = sau, đỏ = phải, cam = trái. ") + s.explanation,
     }));
     // The facelets do not see a centre's spin; a Mirror cube does (an off-centre box
     // turned on its own leaves a gap): turn the centres home with centre-only algorithms.
-    const centres = TwistySolver.mirrorCentres(m, steps.flatMap((s) => s.moves), view3.frame);
+    const centres = TwistySolver.mirrorCentres(m, steps.flatMap((s) => s.moves));
     if (centres.length) {
       steps.push({ title: `Xoay tâm về đúng hướng — ${centres.length} nước`, moves: centres,
                    explanation: "Các công thức chỉ xoay tâm tại chỗ, mọi viên khác về lại chỗ cũ: (X A B X2 A' B')×2 " +
@@ -1299,6 +1318,12 @@
       setState(DATA.solved); playback = null; $("solveOut").replaceChildren();
     };
     $("twistyApply").onclick = twistyApplyScramble;
+    $("twistyMethod").onchange = () => {
+      methodChoice = { ...methodChoice, [puzzle.id]: $("twistyMethod").value };
+      try { localStorage.setItem(METHOD_KEY, JSON.stringify(methodChoice)); } catch (e) { /* not saved */ }
+      clearSolution();
+      $("twistyHintOut").replaceChildren();
+    };
     $("twistyScrambleText").addEventListener("keydown", (e) => { if (e.key === "Enter") twistyApplyScramble(); });
     buildFingerTricks();
     $("rewind").onclick = rewind;

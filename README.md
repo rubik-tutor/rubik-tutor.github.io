@@ -50,7 +50,8 @@ phối hợp các ngón, và bài luyện tăng tốc (máy đếm nhịp, bấm
 **Các loại khối:** thanh tab trên cùng chọn **2x2x2, 3x3x3, 4x4x4, Pyraminx, Mirror, Megaminx,
 Skewb, Square-1** (hoặc mở thẳng bằng `#222`, `#444`, `#pyraminx`, `#mirror`, `#megaminx`,
 `#skewb`, `#sq1`). Mọi loại đều xoay 3D, xáo trộn, hoàn tác, dùng chung skin và cảm giác nam
-châm, và có các tab giống 3x3: **Giải** (kèm nút "tua ngược"), **Gợi ý**, **Nhập khối** (gõ công
+châm, và có các tab giống 3x3: **Giải** (chọn phương pháp — ví dụ 2x2: ngắn nhất hoặc từng lớp;
+Mirror: CFOP / hai pha / ngắn nhất như 3x3; Megaminx: lớp cuối 2 hay 4 bước — kèm nút "tua ngược"), **Gợi ý**, **Nhập khối** (gõ công
 thức xáo trộn; Square-1 viết `(1,0)/(3,-3)/`) và **Bài học** (cấu tạo, số trạng thái, cách giải,
 ký hiệu). Bộ giải và gợi ý: 3x3x3 (đầy đủ, kèm thư viện công thức); 2x2x2, Pyraminx, Skewb
 (lời giải ngắn nhất), Mirror (đọc như 3x3 với "màu ảo", giải bằng hai pha), Square-1 (hai pha: hình dạng
@@ -132,7 +133,7 @@ Rubik nên được tái sử dụng cho toàn khối, cho cross và cho từng 
 | [Bài 4 — TDD và code sạch](docs/04-tdd-va-clean-code.md) | đọc lịch sử git như một khoá học, kỹ thuật test |
 | [Kế hoạch — Ứng dụng web](docs/05-ke-hoach-web.md) | facelet hay cubie? kiến trúc web, các giai đoạn tiếp theo |
 | [Bài 6 — Một mô hình cho mọi loại khối](docs/06-cac-loai-khoi.md) | đa diện lồi bị cắt bởi mặt phẳng: Pyraminx, Megaminx, Skewb, Square-1, Mirror |
-| [Bài 7 — Bộ giải cho mọi khối](docs/07-bo-giai-moi-khoi.md) | từ hình học sang mô hình viên tự động, quỹ đạo, viên mốc, BFS toàn bộ 2x2, Pyraminx hai giai đoạn, Skewb hai bảng, Mirror qua bộ giải 3x3, Square-1 hai pha và parity, Megaminx và commutator, 4x4 với tâm theo màu và parity |
+| [Bài 7 — Bộ giải cho mọi khối](docs/07-bo-giai-moi-khoi.md) | từ hình học sang mô hình viên tự động, quỹ đạo, viên mốc, BFS toàn bộ 2x2, Pyraminx hai giai đoạn, Skewb hai bảng, Mirror qua bộ giải 3x3, Square-1 hai pha và parity, Megaminx và commutator, 4x4 với tâm theo màu và parity, chọn phương pháp cho mọi khối |
 | [Bài 8 — Finger trick](docs/08-finger-trick.md) | ngón nào làm nước nào và vì sao, chuỗi hay gặp (kiểm chứng bằng bậc của công thức), phối hợp ngón tay, luyện theo nhịp và đo TPS |
 
 Ví dụ chạy được: `examples/state_space.py` (không gian trạng thái bùng nổ ra sao),

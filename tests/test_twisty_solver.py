@@ -254,7 +254,7 @@ def test_mirror_is_solved_by_the_two_phase_solver_then_its_centres_turned_home()
         solved = js(f"""
             const p = P.mirror(); p.rot = {json.dumps(v["rot"])};
             const ms = S.fromCube3(p, {json.dumps(moves)}, {json.dumps(v["view"]["frame"])});
-            const fix = S.mirrorCentres(p, ms, {json.dumps(v["view"]["frame"])});
+            const fix = S.mirrorCentres(p, ms);
             [...ms, ...fix].forEach(t => p.apply(t));
             return p.isSolved();
         """)
@@ -354,3 +354,87 @@ def test_4x4_solutions_solve_scrambles_held_any_way():
         return res;
     """)
     assert out == [True, True]
+
+
+# -- methods: every puzzle offers a choice, as the 3x3 does ----------------------------------------
+def test_every_puzzle_with_a_solver_offers_at_least_two_methods():
+    out = js("return P.LIST.filter(p => !p.cube3).map(p => [p.id, S.methodsOf(p.id).map(m => m.id)]);")
+    for pid, methods in out:
+        assert len(methods) >= 2, pid
+        assert len(set(methods)) == len(methods)
+
+
+@pytest.mark.parametrize("pid, method, titles", [
+    ("222", "lbl", ["Lớp đầu", "Lớp cuối — định hướng", "Lớp cuối — hoán vị"]),
+    ("pyraminx", "lbl", ["Lớp đáy", "Lớp trên", "4 chóp"]),
+    ("skewb", "lbl", ["Một mặt", "Phần còn lại"]),
+    ("megaminx", "ll4", ["Lớp cuối 1/4", "Lớp cuối 2/4", "Lớp cuối 3/4", "Lớp cuối 4/4"]),
+])
+def test_beginner_methods_solve_in_their_steps(pid, method, titles):
+    out = js(f"""
+        const def = P.LIST.find(d => d.id === {json.dumps(pid)}), res = [];
+        for (let k = 0; k < 3; k++) {{
+            const p = def.build();
+            def.scramble(p, rand).forEach(t => p.apply(t));
+            const sol = S.solve({json.dumps(pid)}, p, {json.dumps(method)});
+            sol.moves.forEach(t => p.apply(t));
+            res.push([p.isSolved(), sol.steps.map(s => s.title)]);
+        }}
+        return res;
+    """)
+    assert all(ok for ok, _ in out)
+    seen = {t for _, ts in out for t in ts}
+    for want in titles:                      # each step shows up (a step can be empty by luck)
+        assert any(t.startswith(want) for t in seen), (want, seen)
+
+
+@pytest.mark.parametrize("call, reach", [
+    ("S.cube2.lastLayerReach('lbl')", [27, 648]),             # 3^3 orientations, then 4! · 3^3
+    ("S.pyraminxLBL.lastLayerReach()", [36]),                 # top centre 3 · even 3-cycles 3 · flips 4
+    ("S.megaminx.lastLayerReach('ll4')", [16, 960, 81, 4860]),
+    ("S.cube4.lastLayerReach('ll3')", [27, 1296, 20160]),
+])
+def test_each_last_layer_step_reaches_every_case_with_pure_algorithms(call, reach):
+    out = js(f"return {call};")
+    assert out["pure"] and out["reach"] == reach
+
+
+def test_square1_short_method_never_uses_more_slashes_and_often_fewer():
+    out = js("""
+        const def = P.LIST.find(d => d.id === 'sq1'), res = [];
+        for (let k = 0; k < 4; k++) {
+            const p = def.build();
+            def.scramble(p, rand).forEach(t => p.apply(t));
+            const n = (m) => { const q = def.build(); q.rot = p.rot.slice(); const r = S.solve('sq1', q, m);
+                               r.moves.forEach(t => q.apply(t)); return [q.isSolved(), r.moves.filter(t => t === '/').length]; };
+            res.push([n('fast'), n('short')]);
+        }
+        return res;
+    """)
+    assert all(f[0] and s[0] for f, s in out)
+    assert all(s[1] <= f[1] for f, s in out)
+
+
+@pytest.mark.slow
+def test_mirror_is_solved_by_cfop_then_its_centres_turned_home():
+    # CFOP turns the whole cube and uses wide moves: the centres' frame must be read again.
+    from rubik.api import solve as api_solve
+    views = js("""
+        const def = P.LIST.find(d => d.id === 'mirror'), out = [];
+        for (let k = 0; k < 2; k++) {
+            const p = def.build(); def.scramble(p, rand).forEach(t => p.apply(t));
+            out.push({rot: p.rot, view: S.cube3View(p)});
+        }
+        return out;
+    """)
+    for v in views:
+        for cross in "DU":
+            moves = api_solve({"facelets": v["view"]["facelets"], "method": "cfop", "cross": cross, "ll": "4LLL"})["moves"]
+            solved = js(f"""
+                const p = P.mirror(); p.rot = {json.dumps(v["rot"])};
+                const ms = S.fromCube3(p, {json.dumps(moves)}, {json.dumps(v["view"]["frame"])});
+                const fix = S.mirrorCentres(p, ms);
+                [...ms, ...fix].forEach(t => p.apply(t));
+                return p.isSolved();
+            """)
+            assert solved, cross
