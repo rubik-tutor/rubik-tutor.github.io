@@ -35,15 +35,16 @@ const FingerTricks = (() => {
     { move: "L'", finger: "LW", how: "Gập cổ tay trái lên: mặt trước của lớp trái đi lên." },
     { move: "L2", finger: "LW", how: "Hai lần gập cổ tay trái liền nhau." },
     { move: "U", finger: "RI", also: ["LI"],
-      how: "Ngón trỏ phải đặt ở góc trên-phải-trước, búng lớp trên sang trái (mặt trước đi sang trái). " +
-           "Khác: ngón trỏ trái đẩy góc trên-trái-sau sang phải." },
+      how: "Ngón trỏ phải móc ở phía sau bên phải lớp trên, kéo về phía bạn, miết dọc cạnh phải (mặt trước " +
+           "đi sang trái). Khác: ngón trỏ trái đẩy góc trên-trái-sau sang phải." },
     { move: "U'", finger: "LI", also: ["RI"],
-      how: "Ngón trỏ trái đặt ở góc trên-trái-trước, búng lớp trên sang phải. Khác: ngón trỏ phải đẩy góc " +
-           "trên-phải-sau sang trái (hay dùng ngay sau R')." },
+      how: "Ngón trỏ trái móc ở phía sau bên trái lớp trên, kéo về phía bạn, miết dọc cạnh trái (mặt trước " +
+           "đi sang phải). Khác: ngón trỏ phải đẩy góc trên-phải-sau sang trái (hay dùng ngay sau R')." },
     { move: "U2", finger: "RIM", also: ["LIM"],
-      how: "Hai cú búng liền: ngón trỏ phải rồi ngón giữa phải (hoặc trỏ + giữa trái). Không đổi tay cầm." },
-    { move: "D", finger: "LR", how: "Ngón áp út trái ở góc dưới-trái-sau, kéo lớp dưới về phía bạn (mặt trước đi sang phải)." },
-    { move: "D'", finger: "RR", how: "Ngón áp út phải ở góc dưới-phải-sau, kéo lớp dưới về phía bạn (mặt trước đi sang trái)." },
+      how: "Hai cú kéo liền dọc cạnh phải lớp trên: ngón trỏ phải rồi ngón giữa phải (hoặc trỏ + giữa trái). " +
+           "Không đổi tay cầm." },
+    { move: "D", finger: "LR", how: "Ngón áp út trái móc ở phía sau bên trái lớp dưới, kéo về phía bạn (mặt trước đi sang phải)." },
+    { move: "D'", finger: "RR", how: "Ngón áp út phải móc ở phía sau bên phải lớp dưới, kéo về phía bạn (mặt trước đi sang trái)." },
     { move: "D2", finger: "LR", also: ["RR"], how: "Hai lần kéo liền bằng ngón áp út (hoặc áp út rồi ngón út)." },
     { move: "F", finger: "RI", also: ["LT"],
       how: "Ngón trỏ phải đặt ở mép phải mặt trước, đẩy xuống (mép phải đi xuống). Khác: ngón cái trái đẩy mép " +

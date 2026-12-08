@@ -1,36 +1,34 @@
 /*
- * hand_figure.js — a picture of the hands making one finger trick (DOM-free: returns an
+ * hand_figure.js — a picture of the hand making one finger trick (DOM-free: returns an
  * SVG string; tested under Node).
  *
- * The picture is not drawn by hand. The cube is a real 3D cube (coordinates -1.5..1.5:
- * x right, y up, z towards the viewer) seen in perspective from the front and a little
- * above, so the top (U) and the front (F) show. Each finger that pushes has a contact
- * point on that cube, and the arrow of its push is the true velocity of the turning
- * layer at that point, ω × p — so the arrow cannot point the wrong way. Fingers on the
- * back or the bottom are hidden by the cube: the one at work is drawn through it with
- * a dashed outline. A wrist move (R, L) moves the whole hand.
+ * The cube is a real 3D cube (coordinates -1.5..1.5: x right, y up, z towards the viewer)
+ * seen in perspective from above, in front and to the side of the hand at work, so the
+ * top (U), the front (F) and that hand's side (R or L) show. Each finger that pushes has
+ * a contact point on the cube; the arrow of its push is the true velocity of the turning
+ * layer there, ω × p, so it cannot point the wrong way. While the picture plays, the
+ * layer really turns (the cube is drawn as blocks, the turning one rotated frame by
+ * frame) and the hand rides it: a flick of U slides along the right edge of the top layer.
  *
- * The turning layer keeps its colours, the rest of the cube fades, and an arc around
- * the cube shows the way the layer goes. The hands are drawn like an icon (even,
- * round-ended fingers, one dark outline); the finger at work is orange and, unless
- * `animate: false`, pushes and comes back (SVG <animate>, no script needed).
+ * The hand is one icon with parameters — fingers out or folded, the thumb's angle and
+ * reach, position, turn, size, left or right — like the hands of an icon set: a rounded
+ * palm cut off flat at the wrist, even round-ended fingers, one dark outline. Only the
+ * hand at work is drawn, its working fingertip standing on the contact.
  */
 "use strict";
 
 const HandFigure = (() => {
-  // -- geometry -------------------------------------------------------------------------------
-  const W = 360, H = 310, CROP = 40;          // nothing is drawn above y = 40
-  const FOCAL = 275, DIST = 7, EYE = 4.5, TOP = -30;
-  /** Screen point of a 3D point: one-point perspective, eye centred, above the cube. */
-  function project([x, y, z]) {
-    const k = FOCAL / (DIST - z);
-    return [W / 2 + k * x, TOP + k * (EYE - y)];
-  }
+  // -- vectors --------------------------------------------------------------------------------
   const add = (a, b) => a.map((c, i) => c + b[i]);
+  const sub = (a, b) => a.map((c, i) => c - b[i]);
   const scale = (a, s) => a.map((c) => c * s);
   const dot = (a, b) => a.reduce((s, c, i) => s + c * b[i], 0);
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const len = (a) => Math.hypot(...a);
+  const unit = (a) => scale(a, 1 / (len(a) || 1));
+  const mirror3 = (p) => [-p[0], p[1], p[2]];
 
+  // -- the cube and its layers ----------------------------------------------------------------
   /** Outward normal of each face; M turns like L. */
   const NORMAL = { R: [1, 0, 0], L: [-1, 0, 0], U: [0, 1, 0], D: [0, -1, 0], F: [0, 0, 1], B: [0, 0, -1], M: [-1, 0, 0] };
   /** The cubies of each layer. */
@@ -48,35 +46,58 @@ const HandFigure = (() => {
     for (let i = 0; i < 3; i++) if (Math.abs(Math.abs(p[i]) - 1.5) < 1e-9) return [0, 1, 2].map((j) => (j === i ? Math.sign(p[i]) : 0));
     return null;
   }
-  /** Unit screen direction of a 3D velocity v at p. */
-  function screenDir(p, v) {
-    const a = project(p), b = project(add(p, scale(v, 0.05)));
-    const d = [b[0] - a[0], b[1] - a[1]], n = Math.hypot(d[0], d[1]) || 1;
-    return [d[0] / n, d[1] / n];
-  }
-  /** p turned by angle t (radians) about the unit axis k (Rodrigues). */
+  /** p turned by angle t (radians) about the unit axis k through the centre (Rodrigues). */
   function rotate(p, k, t) {
     const c = Math.cos(t), s = Math.sin(t);
     return add(add(scale(p, c), scale(cross(k, p), s)), scale(k, dot(k, p) * (1 - c)));
   }
 
+  // -- the camera -----------------------------------------------------------------------------
+  /*
+   * Seen from above, in front and to the right (for the right hand; the left hand's view is
+   * its mirror image), so U, F and R show. Every picture uses one of these two views.
+   */
+  const W = 360, H = 300, AZ = 0.6, EL = 0.43, DIST = 11, FOCAL = 420, CX = 140, CY = 128;
+  const EYE = [DIST * Math.sin(AZ) * Math.cos(EL), DIST * Math.sin(EL), DIST * Math.cos(AZ) * Math.cos(EL)];
+  const FWD = unit(scale(EYE, -1)), RIGHT = unit(cross(FWD, [0, 1, 0])), UP = cross(RIGHT, FWD);
+  function projectRight(p) {
+    const d = sub(p, EYE), z = dot(d, FWD);
+    return [CX + (FOCAL * dot(d, RIGHT)) / z, CY - (FOCAL * dot(d, UP)) / z];
+  }
+  /** Screen point of a 3D point, seen from the side of the hand `side` ("R" or "L"). */
+  function project(p, side = "R") {
+    if (side === "R") return projectRight(p);
+    const q = projectRight(mirror3(p));
+    return [W - q[0], q[1]];
+  }
+  const eyeOf = (side) => (side === "R" ? EYE : mirror3(EYE));
+  /** The faces a view shows. */
+  const shows = (side) => ["U", "F", side];
+  /** Unit screen direction of a 3D velocity v at p. */
+  function screenDir(p, v, side) {
+    const a = project(p, side), b = project(add(p, scale(v, 0.05)), side);
+    const d = [b[0] - a[0], b[1] - a[1]], n = Math.hypot(d[0], d[1]) || 1;
+    return [d[0] / n, d[1] / n];
+  }
+
   // -- the fingers ------------------------------------------------------------------------------
   /*
-   * Contact points (right-hand side; the codes say which hand). A double move pushes one
-   * way twice: `turn` names that way. Pair codes (RIM: index then middle) give two tips.
+   * Contact points (the codes say which hand). A double move pushes one way twice: `turn`
+   * names that way. Pair codes (RIM: index then middle) give two tips.
+   * U: the right index hooks round the back of the right side of the top layer and pulls
+   * it forwards along the right edge; U' is its mirror. D, D': a ring finger does the same
+   * on the bottom layer.
    */
   const POSES = {
     R: { RW: {} }, "R'": { RW: {} }, R2: { RW: { turn: "R" } },
     L: { LW: {} }, "L'": { LW: {} }, L2: { LW: { turn: "L" } },
-    // The flick of U: the index tip on the front of the top layer's right corner, so it
-    // slides straight left (on the top face the corner would go diagonally).
-    U: { RI: { at: [[1.25, 1.15, 1.5]] }, LI: { at: [[-1.2, 1.5, -1.2]] } },
-    "U'": { LI: { at: [[-1.25, 1.15, 1.5]] }, RI: { at: [[1.2, 1.5, -1.2]] } },
-    U2: { RIM: { turn: "U", at: [[1.25, 1.15, 1.5], [1.4, 0.7, 1.5]] },
-          LIM: { turn: "U'", at: [[-1.25, 1.15, 1.5], [-1.4, 0.7, 1.5]] } },
-    D: { LR: { at: [[-1.2, -1.5, -1.2]] } },
-    "D'": { RR: { at: [[1.2, -1.5, -1.2]] } },
-    D2: { LR: { turn: "D", at: [[-1.2, -1.5, -1.2]] }, RR: { turn: "D'", at: [[1.2, -1.5, -1.2]] } },
+    U: { RI: { at: [[1.5, 1.1, -1.15]] }, LI: { at: [[-1.2, 1.5, -1.2]] } },
+    "U'": { LI: { at: [[-1.5, 1.1, -1.15]] }, RI: { at: [[1.2, 1.5, -1.2]] } },
+    U2: { RIM: { turn: "U", at: [[1.5, 1.15, -0.85], [1.5, 0.8, -1.3]] },
+          LIM: { turn: "U'", at: [[-1.5, 1.15, -0.85], [-1.5, 0.8, -1.3]] } },
+    D: { LR: { at: [[-1.5, -1.1, -1.15]] } },
+    "D'": { RR: { at: [[1.5, -1.1, -1.15]] } },
+    D2: { LR: { turn: "D", at: [[-1.5, -1.1, -1.15]] }, RR: { turn: "D'", at: [[1.5, -1.1, -1.15]] } },
     F: { RI: { at: [[1.4, 0.9, 1.5]] }, LT: { at: [[-1.3, -0.8, 1.5]] } },
     "F'": { RT: { at: [[1.3, -0.8, 1.5]] }, LI: { at: [[-1.4, 0.9, 1.5]] } },
     F2: { RIM: { turn: "F", at: [[1.4, 0.9, 1.5], [1.4, 0.2, 1.5]] }, RI: { turn: "F", at: [[1.4, 0.9, 1.5]] } },
@@ -92,109 +113,168 @@ const HandFigure = (() => {
 
   /**
    * The pose of `move` made with finger `code`, or null if the trainer never does that:
-   * {turn, tips: [{finger, at, push3d, push, hidden}], wrist: {push} | null}.
-   * push3d is the layer's velocity along the touched face; push, its direction on screen.
+   * {turn, side, tips: [{finger, at, push3d, push, hidden}], wrist: {push, roll} | null}.
+   * The picture is seen from `side`, the hand at work. push3d is the layer's velocity along
+   * the touched face; push, its direction on screen; hidden, whether the cube hides it.
+   * A wrist turns the hand with the layer: roll.hand is the point where the palm rests,
+   * before and after an eighth of a turn.
    */
   function pose(move, code) {
     const entry = POSES[move] && POSES[move][code];
     if (!entry) return null;
-    const turn = entry.turn || move, w = omega(turn);
+    const turn = entry.turn || move, w = omega(turn), side = code[0];
     if (code.endsWith("W")) {
-      const side = [code[0] === "R" ? 1.5 : -1.5, 0, 1.5];
-      return { turn, tips: [], wrist: { push: screenDir(side, cross(w, side)) } };
+      // The palm stands just off the side face (so the layer stays in sight); the wrist
+      // turns it round the layer's axis.
+      const a = [side === "R" ? 2.1 : -2.1, -0.35, 0.3];
+      return { turn, side, tips: [], wrist: { push: screenDir(a, cross(w, a), side), roll: { hand: [a, rotate(a, w, Math.PI / 4)] } } };
     }
     const tips = fingersOf(code).map((finger, i) => {
       const at = entry.at[i], n = faceNormal(at), v = cross(w, at);
       const push3d = add(v, scale(n, -dot(v, n)));
-      return { finger, at, push3d, push: screenDir(at, push3d), hidden: !(n[1] === 1 || n[2] === 1) };
+      const face = { "1,0,0": "R", "-1,0,0": "L", "0,1,0": "U", "0,-1,0": "D", "0,0,1": "F", "0,0,-1": "B" }[n.join(",")];
+      return { finger, at, push3d, push: screenDir(at, push3d, side), hidden: !shows(side).includes(face) };
     });
-    return { turn, tips, wrist: null };
+    return { turn, side, tips, wrist: null };
   }
 
+  // -- the hand: an icon, with parameters ------------------------------------------------------
   /*
-   * The right hand on screen (the left one is its mirror image), drawn like an icon: a
-   * palm in proportion, each finger one even, round-ended stroke with a dark outline.
-   * The palm stands beside the cube, its back to the viewer's right; the thumb comes
-   * forward onto the front face, the index curls over the top, and the other three
-   * leave the knuckles over the top of the palm and curl round behind the cube.
+   * The hand is drawn like the hands of an icon set: a rounded palm cut off flat at the
+   * wrist, each finger an even column with a round end, one dark outline. It has
+   * parameters: which fingers are out and which folded (a folded finger is a small bump
+   * on the top of the palm), the thumb's angle and reach, and where it stands — position,
+   * turn, size, left or right. Every picture is this one hand with other parameters.
+   *
+   * Its own units: a finger is 1 wide. A right hand seen from its back, fingers up (-y),
+   * the knuckles on y = 0, the thumb on the left.
    */
-  const KNUCKLE = { T: [290, 242], I: [290, 140], M: [290, 161], R: [290, 182], P: [290, 202] };
-  const DIR = { T: [-0.95, -0.3], I: [-0.4, -0.92], M: [-1, -0.1], R: [-1, 0.03], P: [-1, 0.15] };
-  const BEND = { T: 18, I: 30, M: 18, R: 16, P: 14 };            // how far a finger goes before it curls
-  const HOME = { T: [1.0, -0.7, 1.5], I: [1.0, 1.5, 1.0], M: [1.0, 0.3, -1.5], R: [1.0, -0.3, -1.5], P: [1.0, -1.0, -1.5] };
-  const WIDTH = { T: 18, I: 15, M: 15, R: 14, P: 12 };
-  const LINE = 3;                                                 // the outline, in pixels
-  const FOLD = 263;      // a finger behind the cube is seen as a fold ending here, at the cube's side
-  // The hand: a rounded block about four fingers wide, a little narrower at the wrist,
-  // cut off flat like an icon's (BACK). The fingers leave its inner edge (x = 282) stacked,
-  // as in a fist seen from the thumb side, over the inner palm that reaches the cube
-  // (PALM = BACK and that strip), so between two fingers there is hand, not a gap.
-  const BACK = "M 284 134 C 292 125 328 124 336 134 C 343 150 343 200 339 228 C 337 244 333 256 331 268 L 330 296 " +
-               "L 291 296 L 291 270 C 289 260 284 252 278 246 C 272 238 278 226 282 214 L 282 142 C 282 138 283 136 284 134 Z";
-  const PALM = "M 284 134 C 292 125 328 124 336 134 C 343 150 343 200 339 228 C 337 244 333 256 331 268 L 330 296 " +
-               "L 291 296 L 291 270 C 289 260 284 252 278 246 C 272 240 266 234 262 228 C 259 224 258 218 258 212 " +
-               "L 258 152 C 258 144 268 138 284 134 Z";
-  const mirror = (pt, hand) => (hand === "R" ? pt : [W - pt[0], pt[1]]);
-  const mirrorDir = (d, hand) => (hand === "R" ? d : [-d[0], d[1]]);
-  const mirror3 = (p, hand) => (hand === "R" ? p : [-p[0], p[1], p[2]]);
-  const isHidden = (p) => { const n = faceNormal(p); return !n || !(n[1] === 1 || n[2] === 1); };
+  const DIGITS = {
+    I: { x: -1.5, len: 3.0, w: 1 }, M: { x: -0.5, len: 3.35, w: 1 },
+    R: { x: 0.5, len: 3.05, w: 1 }, P: { x: 1.45, len: 2.45, w: 0.9 },
+  };
+  const FOLDED = 0.55;                                 // how far a folded finger shows above the palm
+  const THUMB = { base: [-1.75, 2.5], w: 1.1, out: { angle: -140, len: 2.1 }, work: { angle: -125, len: 2.7 } };
+  const GLYPH_PALM = "M -2.1 0.5 Q -2.1 0 -1.6 0 L 1.65 0 Q 2.05 0 2.05 0.5 L 2.05 3.3 Q 2.05 4.0 1.6 4.4 L 1.6 5.6 " +
+                     "L -1.65 5.6 L -1.65 4.4 Q -2.1 4.0 -2.1 3.3 Z";
+  /** A finger column from y = 0.6 (inside the palm) up to y = -len, open at the root. */
+  const column = (x, len, w) => `M ${x - w / 2} 0.6 L ${x - w / 2} ${-len + w / 2} A ${w / 2} ${w / 2} 0 0 1 ${x + w / 2} ${-len + w / 2} L ${x + w / 2} 0.6`;
+  const deg = (a) => (a * Math.PI) / 180;
+  /** The thumb's tip, for its angle and length. */
+  const thumbTip = (t) => [THUMB.base[0] + t.len * Math.cos(deg(t.angle)), THUMB.base[1] + t.len * Math.sin(deg(t.angle))];
+
+  /**
+   * The parameters of the hand for a code: the fingers that work are out, the others
+   * folded; a wrist move opens the whole hand. Returns {up: {I, M, R, P}, thumb, anchor,
+   * dir}: anchor is the point of the hand that touches (a fingertip, or the middle of the
+   * palm), dir the way that point faces, both in the hand's own units.
+   */
+  function handParams(code) {
+    const f = code.slice(1);
+    const up = { I: false, M: false, R: false, P: false };
+    let thumb = THUMB.out, anchor, dir;
+    if (f === "W") {
+      for (const k in up) up[k] = true;
+      anchor = [0, 1.8]; dir = [0, -1];
+    } else if (f === "T") {
+      thumb = THUMB.work; anchor = thumbTip(thumb); dir = [Math.cos(deg(thumb.angle)), Math.sin(deg(thumb.angle))];
+    } else {
+      for (const k of f) up[k] = true;
+      const lead = DIGITS[f[0]];
+      anchor = [lead.x, -lead.len]; dir = [0, -1];
+    }
+    return { up, thumb, anchor, dir };
+  }
+
+  /** The icon hand's shapes, in its own units: [{d, digit}] back to front, and the palm. */
+  function glyphShapes(params) {
+    const shapes = [];
+    const t = params.thumb, tip = thumbTip(t), u = [Math.cos(deg(t.angle)), Math.sin(deg(t.angle))], n = [-u[1], u[0]], r = THUMB.w / 2;
+    const b = [THUMB.base[0] - u[0] * 0.6, THUMB.base[1] - u[1] * 0.6];
+    const e = [tip[0] - u[0] * r, tip[1] - u[1] * r];
+    const q = (p) => `${f1(p[0] * 100) / 100} ${f1(p[1] * 100) / 100}`;
+    shapes.push({ digit: "T", d: `M ${q([b[0] + n[0] * r, b[1] + n[1] * r])} L ${q([e[0] + n[0] * r, e[1] + n[1] * r])} ` +
+      `A ${r} ${r} 0 0 0 ${q([e[0] - n[0] * r, e[1] - n[1] * r])} L ${q([b[0] - n[0] * r, b[1] - n[1] * r])}` });
+    for (const k of ["P", "R", "M", "I"]) {
+      const g = DIGITS[k];
+      shapes.push({ digit: k, up: params.up[k], d: column(g.x, params.up[k] ? g.len : FOLDED, g.w) });
+    }
+    return shapes;
+  }
 
   const f1 = (x) => Math.round(x * 10) / 10;
   const pt = (p) => `${f1(p[0])} ${f1(p[1])}`;
-  const unit = (d) => { const n = Math.hypot(d[0], d[1]) || 1; return [d[0] / n, d[1] / n]; };
-
-  /**
-   * The centre line of a finger from knuckle k to tip t: it leaves the knuckle along
-   * dir, rises `bend` pixels, then curls down onto the tip. Sampled as a polyline, so a
-   * push can morph it point for point.
-   */
-  function fingerLine(k, dir, t, bend) {
-    const c1 = [k[0] + dir[0] * bend, k[1] + dir[1] * bend];
-    const back = unit([c1[0] - t[0], c1[1] - t[1]]), reach = Math.min(bend * 0.6, Math.hypot(c1[0] - t[0], c1[1] - t[1]) * 0.5);
-    const c2 = [t[0] + back[0] * reach, t[1] + back[1] * reach];
-    const N = 12, out = [];
-    for (let i = 0; i <= N; i++) {
-      const u = i / N, v = 1 - u;
-      out.push([0, 1].map((j) => v * v * v * k[j] + 3 * v * v * u * c1[j] + 3 * v * u * u * c2[j] + u * u * u * t[j]));
-    }
-    return "M " + out.map(pt).join(" L ");
-  }
 
   // -- the drawing ------------------------------------------------------------------------------
-  const COLORS = { U: "#f5f5f4", F: "#16a34a", body: "#1e2530", skin: "#fde4d0", ink: "#2b1d16",
-                   work: "#fdba74", workEdge: "#c2410c", arrow: "#2563eb" };
+  const COLORS = { U: "#f5f5f4", D: "#facc15", F: "#16a34a", B: "#2563eb", R: "#dc2626", L: "#f97316", body: "#1e2530",
+                   skin: "#f7d7c4", ink: "#3b2418", work: "#fb923c", workEdge: "#c2410c", arrow: "#2563eb" };
+  const EASE = 6;                                                // frames of a turn
+  /** Key times of an animation: the turn (0 → 0.5), a hold, then a quick rewind. */
+  function keyTimes() {
+    const k = [];
+    for (let i = 0; i <= EASE; i++) k.push(0.5 * i / EASE);
+    for (let i = 0; i <= EASE; i++) k.push(0.82 + 0.18 * i / EASE);
+    return k.map((x) => f1(x * 1000) / 1000).join(";");
+  }
+  /** The frame index at each key time: 0..EASE, then EASE..0. */
+  const FRAMES = [...Array(EASE + 1).keys(), ...[...Array(EASE + 1).keys()].reverse()];
 
   /**
-   * The stickers of the U and F faces; those outside the turning layer fade. `glass`:
-   * a finger works behind the cube, so the cube turns see-through and its hidden edges
-   * show dashed — the finger is then seen *through* it, not on its front.
+   * The cube as blocks: the turning layer and the rest (for M, the two sides). Each block
+   * is drawn face by face; the turning one turns through `angles` (one per frame).
    */
-  function cubeSvg(turn, glass) {
+  function cubeSvg(turn, side, angles, animate, glass) {
+    const f = turn[0], w = omega(turn), axis = NORMAL[f].map(Math.abs), i = axis.indexOf(1);
+    const lo = (p) => p[i];
+    // The blocks along the axis: [from, to] on that axis.
+    const layerSpan = { R: [0.5, 1.5], L: [-1.5, -0.5], U: [0.5, 1.5], D: [-1.5, -0.5], F: [0.5, 1.5], B: [-1.5, -0.5], M: [-0.5, 0.5] }[f];
+    const spans = [];
+    if (layerSpan[0] > -1.5) spans.push({ span: [-1.5, layerSpan[0]], moving: false });
+    spans.push({ span: layerSpan, moving: true });
+    if (layerSpan[1] < 1.5) spans.push({ span: [layerSpan[1], 1.5], moving: false });
+    const eye = eyeOf(side);
+    spans.sort((a, b) => (eye[i] > 0 ? a.span[0] - b.span[0] : b.span[0] - a.span[0]));
     const out = [];
-    const quad = (ps) => `<polygon points="${ps.map(project).map(pt).join(" ")}"/>`;
-    const C = 1.5;
-    out.push(`<g fill="${COLORS.body}" stroke="${COLORS.body}" stroke-width="3" stroke-linejoin="round"${glass ? ' opacity=".45"' : ""}>` +
-             quad([[-C, C, -C], [C, C, -C], [C, C, C], [-C, C, C]]) + quad([[-C, C, C], [C, C, C], [C, -C, C], [-C, -C, C]]) + "</g>");
-    const inset = 0.07, layer = IN_LAYER[turn[0]];
-    for (const face of ["U", "F"]) {
-      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
-        const a = -C + i + inset, b = -C + i + 1 - inset, c = -C + j + inset, d = -C + j + 1 - inset;
-        const ps = face === "U" ? [[a, C, c], [b, C, c], [b, C, d], [a, C, d]] : [[a, -c, C], [b, -c, C], [b, -d, C], [a, -d, C]];
-        const centre = face === "U" ? [a + 0.43, C, c + 0.43] : [a + 0.43, -c - 0.43, C];
-        const on = layer(centre);
-        const opacity = glass ? (on ? 0.6 : 0.15) : on ? 1 : 0.3;
-        out.push(`<polygon class="hf-sticker${on ? " on" : ""}" fill="${COLORS[face]}" opacity="${opacity}" ` +
-                 `points="${ps.map(project).map(pt).join(" ")}"/>`);
+    const times = keyTimes();
+    for (const blk of spans) {
+      const box = [[-1.5, 1.5], [-1.5, 1.5], [-1.5, 1.5]];
+      box[i] = blk.span;
+      const frames = blk.moving && animate ? angles : [0];
+      const turnP = (p, a) => rotate(p, w, a);
+      for (let ax = 0; ax < 3; ax++) for (const s of [0, 1]) {
+        const n = [0, 0, 0]; n[ax] = s ? 1 : -1;
+        const c = box[ax][s];
+        const outer = Math.abs(c) === 1.5;
+        const letter = { "1,0,0": "R", "-1,0,0": "L", "0,1,0": "U", "0,-1,0": "D", "0,0,1": "F", "0,0,-1": "B" }[n.join(",")];
+        const [p, q] = [0, 1, 2].filter((j) => j !== ax);
+        // Face-up in each frame?
+        const facing = frames.map((a) => {
+          const nn = turnP(n, a), centre = turnP(n.map((x, j) => (j === ax ? c : (box[j][0] + box[j][1]) / 2)), a);
+          return dot(nn, sub(eye, centre)) > 1e-6;
+        });
+        if (!facing.some(Boolean)) continue;
+        const quad = (a0, a1, b0, b1, inset = 0) => {
+          const ps = [[a0 + inset, b0 + inset], [a1 - inset, b0 + inset], [a1 - inset, b1 - inset], [a0 + inset, b1 - inset]].map(([x, y]) => {
+            const v = [0, 0, 0]; v[ax] = c; v[p] = x; v[q] = y; return v;
+          });
+          return frames.map((a) => ps.map((v) => project(turnP(v, a), side)).map(pt).join(" "));
+        };
+        const anim = (vals) => (vals.length > 1 ? `<animate attributeName="points" values="${FRAMES.map((k) => vals[k]).join(";")}" keyTimes="${times}" REPEAT/>` : "");
+        const vis = facing.every(Boolean) ? "" :
+          `<animate attributeName="opacity" calcMode="discrete" values="${FRAMES.map((k) => (facing[k] ? 1 : 0)).join(";")}" keyTimes="${times}" REPEAT/>`;
+        const body = quad(box[p][0], box[p][1], box[q][0], box[q][1]);
+        let g = `<polygon fill="${COLORS.body}" stroke="${COLORS.body}" stroke-width="2.5" stroke-linejoin="round" points="${body[0]}">${anim(body)}</polygon>`;
+        if (outer) {
+          for (let a = box[p][0]; a < box[p][1] - 0.01; a++) for (let b = box[q][0]; b < box[q][1] - 0.01; b++) {
+            const st = quad(a, a + 1, b, b + 1, 0.07);
+            const op = blk.moving ? 1 : 0.4;
+            g += `<polygon class="hf-sticker${blk.moving ? " on" : ""}" fill="${COLORS[letter]}" opacity="${op}" points="${st[0]}">${anim(st)}</polygon>`;
+          }
+        }
+        out.push(`<g${facing[0] ? "" : ' opacity="0"'}>${g}${vis}</g>`);
       }
     }
-    if (glass) {
-      const edges = [[[-C, -C, -C], [C, -C, -C]], [[C, -C, -C], [C, C, -C]], [[-C, -C, -C], [-C, C, -C]],
-                     [[-C, -C, -C], [-C, -C, C]], [[C, -C, -C], [C, -C, C]]];
-      out.push(`<g stroke="#94a3b8" stroke-width="2" stroke-dasharray="5 4">` +
-               edges.map(([a, b]) => `<line x1="${f1(project(a)[0])}" y1="${f1(project(a)[1])}" x2="${f1(project(b)[0])}" y2="${f1(project(b)[1])}"/>`).join("") +
-               "</g>");
-    }
-    return out.join("");
+    return `<g class="hf-cube"${glass ? ' opacity=".5"' : ""}>${out.join("")}</g>`;
   }
 
   /** An arrowhead at the end of a polyline (last two points a, b). */
@@ -205,99 +285,105 @@ const HandFigure = (() => {
     return `<polygon fill="${color}" points="${pt(b)} ${pt(l)} ${pt(r)}"/>`;
   }
 
-  /** The arc showing the way the layer turns, floating just off the cube. */
-  function layerArrow(turn, double) {
-    const f = turn[0], k = scale(omega(turn), 1);
-    const START = { R: [1, -0.2, 1.75], L: [-1, -0.2, 1.75], M: [0, -0.2, 1.75], U: [0, 1, 1.75], D: [0, -1, 1.75],
-                    F: [0, 1.05, 1.62], B: [0, 1.05, -1.62] };
-    const round = f === "F" || f === "B";
-    const from = round ? -0.9 : -0.6, to = round ? 3.6 : 1.1, n = 24;
+  /** The arc showing the way the layer turns: round its axis, on the side facing the eye. */
+  function layerArrow(turn, side, double) {
+    const f = turn[0], w = omega(turn), n = NORMAL[f];
+    const centre = scale(n, f === "M" ? 0 : 1), eye = eyeOf(side);
+    // Of the points of a circle round the axis, start from the one nearest the eye.
+    const ref = unit(cross(n, Math.abs(n[1]) > 0.5 ? [0, 0, 1] : [0, 1, 0]));
+    let best = null;
+    for (let k = 0; k < 72; k++) {
+      const q = add(centre, scale(rotate(ref, w, (k * Math.PI) / 36), 2.2));
+      if (!best || len(sub(eye, q)) < len(sub(eye, best))) best = q;
+    }
     const pts = [];
-    for (let i = 0; i <= n; i++) pts.push(project(rotate(START[f], k, from + ((to - from) * i) / n)));
+    for (let k = 0; k <= 24; k++) pts.push(project(rotate(best, w, -0.75 + (1.6 * k) / 24), side));
     const d = "M " + pts.map(pt).join(" L ");
-    const dash = f === "B" ? ' stroke-dasharray="7 5"' : "";
-    const end = pts[n], label = double ? `<text class="hf-times" x="${f1(end[0] + 8)}" y="${f1(end[1] - 6)}" ` +
+    const end = pts[24], label = double ? `<text class="hf-times" x="${f1(end[0] + 8)}" y="${f1(end[1] - 6)}" ` +
       `font-size="20" font-weight="700" fill="${COLORS.arrow}">×2</text>` : "";
     return `<g class="hf-layer"><path d="${d}" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" opacity=".85"/>` +
-           `<path d="${d}" fill="none" stroke="${COLORS.arrow}" stroke-width="4" stroke-linecap="round"${dash}/>` +
-           head(pts[n - 2], end, 13, COLORS.arrow) + label + "</g>";
+           `<path d="${d}" fill="none" stroke="${COLORS.arrow}" stroke-width="4" stroke-linecap="round"/>` +
+           head(pts[22], end, 13, COLORS.arrow) + label + "</g>";
+  }
+
+  /** The orange arrow of a finger's push: from just past the tip, along the push. */
+  function pushArrow(at, push3d, side) {
+    const u = unit(push3d), a = project(add(at, scale(u, 0.35)), side), b = project(add(at, scale(u, 1.05)), side);
+    return `<g class="hf-push"><path d="M ${pt(a)} L ${pt(b)}" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".9"/>` +
+           `<path d="M ${pt(a)} L ${pt(b)}" stroke="${COLORS.workEdge}" stroke-width="3.5" stroke-linecap="round"/>` +
+           head(a, b, 10, COLORS.workEdge) + "</g>";
   }
 
   /**
    * The SVG of `move` made with finger `code` ("" if there is no such pose).
-   * opts.animate (default true): the finger pushes and comes back, every `opts.dur` s.
+   * opts.animate (default true): the layer turns with the finger (or the wrist), holds,
+   * and comes back, every `opts.dur` s (`opts.once`: one time only).
    * opts.label: the accessible name of the picture.
    */
   function svg(move, code, opts = {}) {
     const p = pose(move, code);
     if (!p) return "";
-    const animate = opts.animate !== false, dur = opts.dur || 1.4;
-    const working = new Map(p.tips.map((t) => [t.finger, t]));
-    const reach = 16;
-
-    const behind = [], front = [], xray = [];
+    const side = p.side, sgn = side === "R" ? 1 : -1, animate = opts.animate !== false, dur = opts.dur || 1.6;
     const repeat = `dur="${dur}s" repeatCount="${opts.once ? 1 : "indefinite"}"`;
-    const morph = (from, to) => (animate ? `<animate attributeName="d" values="${from};${to};${to};${from}" keyTimes="0;0.35;0.55;1" ${repeat}/>` : "");
-    const ROUND = 'fill="none" stroke-linecap="round" stroke-linejoin="round"';
-    for (const hand of ["L", "R"]) {
-      const wristHere = !!(p.wrist && code[0] === hand);
-      const flip = hand === "L" ? ` transform="matrix(-1 0 0 1 ${W} 0)"` : "";
-      const skin = wristHere ? COLORS.work : COLORS.skin;
-      // Back to front: the palm, outline then fill; the fingers behind the cube, each
-      // outline then fill (so a line parts one finger from the next); the back of the hand,
-      // fill only, over their roots. The cube. Then the fingers in front of it, and the back
-      // of the hand again over their roots: hand and fingers make one outline, no seams.
-      const palm = `<path d="${PALM}"${flip} fill="none" stroke="${COLORS.ink}" stroke-width="${2 * LINE}" stroke-linejoin="round"/>` +
-                   `<path${wristHere ? ' class="hf-active"' : ""} d="${PALM}"${flip} fill="${skin}"/>`;
-      const palmFill = `<path d="${BACK}"${flip} fill="${skin}"/>`;
-      const back = [palm], fore = [];
-      for (const f of ["P", "R", "M", "I", "T"]) {
-        const tip = working.get(hand + f);
-        const at = tip ? tip.at : mirror3(HOME[f], hand);
-        const k = mirror(KNUCKLE[f], hand), dir = mirrorDir(DIR[f], hand), t = project(at), w = WIDTH[f];
-        const hidden = tip ? tip.hidden : isHidden(at);
-        let path = fingerLine(k, dir, t, BEND[f]), anim = "";
-        if (tip && animate) anim = morph(path, fingerLine(k, dir, [t[0] + tip.push[0] * reach, t[1] + tip.push[1] * reach], BEND[f]));
-        const stroke = (d, color, width, extra = "", moves = "") =>
-          `<path${extra} d="${d}" ${ROUND} stroke="${color}" stroke-width="${width}">${moves}</path>`;
-        // Behind the cube a finger shows only where it folds round the cube's side: a short
-        // round end, the fingers stacked like the folded ones of a fist. Its true way to the
-        // contact is drawn through the cube (the x-ray) when it is the one at work.
-        const drawn = hidden ? `M ${pt(k)} L ${pt([mirror([FOLD, 0], hand)[0], k[1]])}` : path;
-        const still = hidden ? "" : anim;
-        (hidden ? back : fore).push(stroke(drawn, COLORS.ink, w + 2 * LINE, "", still) +
-          stroke(drawn, tip || wristHere ? COLORS.work : COLORS.skin, w, ` class="${tip ? "hf-active " : ""}hf-finger" data-f="${hand + f}"`, still));
-        if (tip && hidden) {
-          xray.push(`<g class="hf-active hf-xray" opacity=".85">${stroke(path, COLORS.workEdge, w + 2 * LINE, ' stroke-dasharray="7 4"', anim)}` +
-                    `${stroke(path, COLORS.work, w, "", anim)}</g>`);
-          const n = faceNormal(tip.at), side = [-tip.push[1], tip.push[0]], lift = side[1] > 0 ? -1 : 1;
-          const lx = t[0] + side[0] * 20 * lift, ly = t[1] + side[1] * 20 * lift;
-          xray.push(`<text class="hf-where" x="${f1(lx)}" y="${f1(ly + 4)}" text-anchor="middle" font-size="13" font-weight="700" ` +
-                    `fill="${COLORS.workEdge}" stroke="#fff" stroke-width="4" paint-order="stroke">${n[1] === -1 ? "mặt dưới" : "mặt sau"}</text>`);
-        }
-        if (tip) {
-          const a = [t[0] + tip.push[0] * 22, t[1] + tip.push[1] * 22], b = [t[0] + tip.push[0] * 50, t[1] + tip.push[1] * 50];
-          xray.push(`<g class="hf-push"><path d="M ${pt(a)} L ${pt(b)}" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".9"/>` +
-                    `<path d="M ${pt(a)} L ${pt(b)}" stroke="${COLORS.workEdge}" stroke-width="3.5" stroke-linecap="round"/>` +
-                    head(a, b, 10, COLORS.workEdge) + "</g>");
-        }
-      }
-      back.push(palmFill);
-      fore.push(palmFill);
-      let wrap = (x) => x;
-      if (wristHere) {
-        const d = p.wrist.push, m = `${f1(d[0] * 18)} ${f1(d[1] * 18)}`;
-        const lift = animate ? `<animateTransform attributeName="transform" type="translate" values="0 0;${m};${m};0 0" ` +
-          `keyTimes="0;0.35;0.55;1" ${repeat}/>` : "";
-        wrap = (x) => `<g class="hf-active hf-wrist">${x}${lift}</g>`;
-      }
-      behind.push(wrap(back.join("")));
-      front.push(wrap(fore.join("")));
-    }
+    const total = move.endsWith("2") ? Math.PI : Math.PI / 2;
+    const angles = [...Array(EASE + 1).keys()].map((k) => (total * k) / EASE);
+    const w = omega(p.turn), glass = p.tips.some((t) => t.hidden);
+    const times = keyTimes(), frames = animate ? angles : [0];
+    const values = (vs) => FRAMES.map((k) => vs[k]).join(";");
 
+    // Where the hand touches, and the way its finger points there, in each frame. A finger
+    // comes from its hand's side and leans into the face it touches; it rides the layer for
+    // the first part of the turn, then lets go. A wrist turns the whole hand with the layer.
+    const params = handParams(code);
+    const FOLLOW = 0.75;
+    let at3, dir3;
+    if (p.wrist) { at3 = p.wrist.roll.hand[0]; dir3 = [-0.35 * sgn, 1, -0.2]; }
+    else {
+      // On the top the hand comes in low from its side, not from above, so it stays in the picture.
+      const n = faceNormal(p.tips[0].at);
+      at3 = p.tips[0].at; dir3 = unit(add(scale(n, n[1] === 1 ? -0.45 : -1), [-1.2 * sgn, 0, 0]));
+    }
+    const place = frames.map((a) => {
+      const turnBy = p.wrist ? a : Math.min(a, FOLLOW);
+      const q = rotate(at3, w, turnBy), d = p.wrist ? rotate(dir3, w, a) : dir3;
+      return { at: project(q, side), dir: screenDir(q, d, side) };
+    });
+    const local = [params.dir[0] * sgn, params.dir[1]];
+    const turnDeg = (d) => ((Math.atan2(d[1], d[0]) - Math.atan2(local[1], local[0])) * 180) / Math.PI;
+    const SIZE = 13;                                             // pixels per finger width
+
+    // The hand: palm outline; thumb and fingers, each filled and outlined; the palm's fill
+    // over their roots, so palm and fingers are one outline with no seams.
+    const NS = 'vector-effect="non-scaling-stroke"';
+    const skin = p.wrist ? COLORS.work : COLORS.skin;
+    let g = `<path d="${GLYPH_PALM}" fill="none" stroke="${COLORS.ink}" stroke-width="5" stroke-linejoin="round" ${NS}/>`;
+    for (const sh of glyphShapes(params)) {
+      const working = p.wrist || code.slice(1).includes(sh.digit);
+      const state = sh.digit === "T" ? (code.endsWith("T") ? "up" : "out") : sh.up ? "up" : "fold";
+      g += `<path class="${working && !p.wrist ? "hf-active " : ""}hf-finger" data-f="${side + sh.digit}" data-state="${state}" d="${sh.d}" ` +
+           `fill="${working ? COLORS.work : COLORS.skin}" stroke="${COLORS.ink}" stroke-width="2.5" stroke-linejoin="round" ${NS}/>`;
+    }
+    g += `<path${p.wrist ? ' class="hf-active"' : ""} d="${GLYPH_PALM}" fill="${skin}"/>`;
+    const fixed = `scale(${sgn * SIZE} ${SIZE}) translate(${-params.anchor[0]} ${-params.anchor[1]})`;
+    const move2d = animate ? `<animateTransform attributeName="transform" type="translate" values="${values(place.map((x) => pt(x.at)))}" keyTimes="${times}" ${repeat}/>` : "";
+    const spin = animate && p.wrist ? `<animateTransform attributeName="transform" type="rotate" values="${values(place.map((x) => f1(turnDeg(x.dir))))}" keyTimes="${times}" ${repeat}/>` : "";
+    const hand = `<g class="hf-hand${p.wrist ? " hf-active hf-wrist" : ""}" transform="translate(${pt(place[0].at)})">${move2d}` +
+                 `<g transform="rotate(${f1(turnDeg(place[0].dir))})">${spin}<g transform="${fixed}">${g}</g></g></g>`;
+
+    // Arrows: the push of each finger, and labels for a finger behind the cube.
+    const marks = [];
+    for (const t of p.tips) {
+      if (t.hidden) {
+        const n = faceNormal(t.at), q = project(t.at, side);
+        marks.push(`<text class="hf-where" x="${f1(q[0])}" y="${f1(q[1] + 26)}" text-anchor="middle" font-size="13" font-weight="700" ` +
+                   `fill="${COLORS.workEdge}" stroke="#fff" stroke-width="4" paint-order="stroke">${n[1] === -1 ? "mặt dưới" : "mặt sau"}</text>`);
+      }
+      marks.push(pushArrow(t.at, t.push3d, side));
+    }
+    const cube = cubeSvg(p.turn, side, angles, animate, glass).replace(/REPEAT/g, repeat);
     const label = opts.label ? ` aria-label="${String(opts.label).replace(/[<&"]/g, "")}"` : "";
-    return `<svg xmlns="http://www.w3.org/2000/svg" class="hand-figure" viewBox="0 ${CROP} ${W} ${H - CROP}" role="img"${label}>` +
-      behind.join("") + cubeSvg(p.turn, p.tips.some((t) => t.hidden)) + front.join("") + layerArrow(p.turn, move.endsWith("2")) + xray.join("") + "</svg>";
+    return `<svg xmlns="http://www.w3.org/2000/svg" class="hand-figure" viewBox="0 0 ${W} ${H}" role="img"${label}>` +
+      (glass ? hand + cube : cube + hand) + layerArrow(p.turn, side, move.endsWith("2")) + marks.join("") + "</svg>";
   }
 
   return { POSES, project, omega, pose, svg };

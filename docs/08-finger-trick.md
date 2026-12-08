@@ -17,55 +17,71 @@ mặt sau. Từ tư thế đó:
 |---|---|---|
 | R, R' | cổ tay phải | gập lên (mặt trước của lớp phải đi lên) / gập xuống |
 | L, L' | cổ tay trái | gập xuống / gập lên |
-| U | ngón trỏ phải | búng góc trên-phải-trước sang trái |
-| U' | ngón trỏ trái | búng góc trên-trái-trước sang phải |
-| U2 | trỏ + giữa phải | hai cú búng liền nhau, không đổi tay cầm |
+| U | ngón trỏ phải | móc phía sau bên phải lớp trên, kéo về phía bạn dọc cạnh phải |
+| U' | ngón trỏ trái | móc phía sau bên trái lớp trên, kéo về phía bạn dọc cạnh trái |
+| U2 | trỏ + giữa phải | hai cú kéo liền nhau dọc cạnh phải, không đổi tay cầm |
 | D / D' | áp út trái / áp út phải | kéo lớp dưới về phía bạn |
 | F / F' | trỏ phải / cái phải | đẩy mép phải mặt trước xuống / lên |
 | B / B' | áp út phải / áp út trái | đẩy mép phải / mép trái của lớp sau lên |
 | M / M' | áp út | lớp giữa đi xuống / đi lên ở mặt trước |
 
 Mỗi ngón được chọn sao cho cú đẩy **thật sự** quay lớp đúng chiều. Ví dụ với U: nhìn từ trên
-xuống, lớp trên quay theo chiều kim đồng hồ, nên mặt trước đi sang trái. Vì vậy ngón trỏ phải đặt
-ở *phía trước* và đẩy sang trái. Nếu cùng ngón đó đặt ở phía sau mà đẩy sang trái thì lại là U'.
+xuống, lớp trên quay theo chiều kim đồng hồ, nên mặt trước đi sang trái và mặt phải đi **về phía
+bạn**. Vì vậy ngón trỏ phải móc vào mặt phải, ở phía sau, rồi kéo về phía trước. Nếu cùng ngón đó
+đẩy mặt phải ra phía sau thì lại là U'.
 Bảng trong app ghi cả cách thay thế (`also`), vì nước trước để tay ở đâu thì chọn ngón ở đó.
 
 ### Hình bàn tay
 
-Mỗi nước trong app có một hình hai bàn tay cầm khối. Ngón đang làm tô màu cam và đẩy theo
-mũi tên cam. Mũi tên xanh cho biết lớp quay theo chiều nào. Nếu nước có cách thay thế, có nút
-“Khác: …” để đổi hình. Khi luyện theo nhịp, hình đổi theo từng nước và ngón đẩy đúng nhịp.
+Mỗi nước trong app có một hình: khối 3D và bàn tay đang làm. Ngón đang làm tô màu cam và đẩy
+theo mũi tên cam. Mũi tên xanh cho biết lớp quay theo chiều nào. Nếu nước có cách thay thế, có
+nút “Khác: …” để đổi hình. Khi luyện theo nhịp, hình đổi theo từng nước và ngón đẩy đúng nhịp.
 Bấm một nước trong chuỗi để xem riêng hình của nước đó.
 
 Hình không vẽ tay từng cái mà tính ra từ một khối 3D thật (`hand_figure.js`):
 
-- Khối được chiếu phối cảnh, nhìn từ trước và hơi từ trên xuống, nên thấy mặt trên và mặt trước.
+- Khối được chiếu phối cảnh, nhìn **chéo** từ phía tay đang làm: thấy mặt trên, mặt trước và
+  mặt bên của tay đó (mặt phải cho tay phải, mặt trái cho tay trái).
+- Khối được vẽ thành từng khối con: lớp đang quay và phần còn lại. Khi hình chạy, lớp đó **quay
+  thật** một phần tư vòng (nửa vòng với U2, R2…), dừng một chút, rồi quay về.
 - Mỗi ngón có một **điểm chạm** trên khối. Chiều đẩy là vận tốc thật của lớp tại điểm đó,
   **v = ω × p** (ω là vector quay của lớp, p là điểm chạm), bỏ đi phần vuông góc với mặt ngón
   đang chạm. Vì vậy mũi tên không thể chỉ sai chiều.
 - Test kiểm tra các định luật vật lý của từng điểm chạm:
   - nằm trên mặt khối và thuộc lớp đang quay;
   - đủ xa trục quay (đẩy ngay trên trục thì không quay được gì);
-  - ngón đó với tới được: tay phải ở nửa phải, ngón cái ở mặt trước, áp út ở mặt sau hoặc mặt dưới;
-  - chiều đẩy khớp với lời mô tả.
-- Bài học từ test: lúc đầu ngón trỏ làm U được đặt *trên mặt trên*, ở góc phải-trước. Ở đó góc
-  khối đi **chéo** (sang trái và về phía người cầm), nên mũi tên chỉ chéo xuống. Ngón trỏ thật
-  chạm vào **mặt trước** của hàng trên, nơi lớp đi ngang sang trái. Đó mới là cú búng U.
-- Bàn tay vẽ theo kiểu **icon**: viền đậm đều một độ dày, mỗi ngón là một nét bút đều từ gốc
-  tới ngọn, đầu tròn. Lòng bàn tay rộng chừng bốn ngón, hẹp lại ở cổ tay và cắt phẳng. Ngón
-  cái ra mặt trước, ngón trỏ cong qua nóc khối. Ba ngón còn lại khuất sau khối, nên chỉ thấy
-  khúc gập sát cạnh khối, xếp chồng như nắm tay nhìn nghiêng.
-  - Thứ tự vẽ: viền của một ngón rồi phần da của nó, ngón này đến ngón kia. Nhờ vậy có một
-    đường mảnh tách hai ngón cạnh nhau. Lưng bàn tay phủ lên sau cùng để che gốc ngón, nên
-    bàn tay và các ngón liền một đường viền.
-  - Test giữ tỉ lệ: mỗi bàn tay có đủ 5 ngón, đầu tròn, có viền; ngón cái to nhất, ngón út nhỏ
-    nhất; không ngón nào quá ngắn hay quá dài.
-  - Hai bản trước, một bản là ống thẳng gắn vào khối tròn, một bản là ngón thon có móng trên
-    lòng bàn tay to, đều bị chê: bàn tay chiếm hết chỗ, còn ngón thì không nhìn rõ. Hình dạy học
-    cần **cân đối và dễ đọc** hơn là giống thật từng chi tiết.
-- Ngón ở mặt sau hoặc mặt dưới bị khối che. Khi ngón đang làm nằm ở đó, khối chuyển sang trong
-  suốt, các cạnh khuất vẽ nét đứt, đường ngón đi tới điểm chạm hiện viền đứt xuyên qua khối, và
-  ngón có nhãn “mặt sau” hoặc “mặt dưới”.
+  - ngón đó với tới được: tay phải ở nửa phải, ngón cái ở mặt trước, ngón trỏ ở mặt trên, mặt
+    trước hoặc mặt bên của nó, áp út ở mặt sau, mặt dưới hoặc mặt bên;
+  - chiều đẩy khớp với lời mô tả. Với U: điểm chạm nằm trên mặt phải, ở lớp trên, phía sau, và
+    lớp ở đó đi thẳng về phía người cầm.
+- Bài học từ test (và từ người dùng): lúc đầu ngón trỏ làm U được đặt ở mặt trước, búng sang
+  trái. Mũi tên đúng chiều, nhưng không phải cách tay thật làm. Ngón trỏ thật móc ra sau mặt
+  phải rồi kéo về phía mình, miết dọc cạnh phải lớp trên.
+
+**Bàn tay là một icon có tham số**, giống các bàn tay trong bộ icon: lòng bàn tay bo tròn, cắt
+phẳng ở cổ tay; mỗi ngón là một cột đều, đầu tròn; một đường viền đậm. Mọi hình đều là cùng một
+bàn tay, chỉ khác tham số:
+
+- ngón nào duỗi, ngón nào gập. Ngón đang làm duỗi ra (trỏ: tay chỉ; trỏ + giữa: hai ngón), các
+  ngón khác gập thành một gờ nhỏ trên mép lòng bàn tay. Với cổ tay, cả bàn tay mở ra;
+- góc và độ vươn của ngón cái (vươn dài khi ngón cái là ngón làm);
+- vị trí, góc xoay, kích thước, tay trái hay phải (tay trái là ảnh soi gương).
+
+Đầu ngón đang làm đặt đúng điểm chạm, và ngón chỉ vào mặt nó chạm, từ phía tay của nó. Khi lớp
+quay, bàn tay đi theo lớp: với U, đầu ngón trỏ trượt dọc cạnh phải về phía trước. Với cổ tay
+(R, L), cả bàn tay **quay** quanh trục của lớp chứ không chỉ trượt lên xuống.
+
+Những bản trước đều bị chê, và mỗi lần chê là một bài học:
+
+- ống thẳng gắn vào khối tròn: trông như máy;
+- ngón thon có móng trên lòng bàn tay to: bàn tay chiếm hết chỗ;
+- hai bàn tay icon đủ năm ngón, ôm khối: quá nhiều ngón, rối mắt;
+- bàn tay 3D có khớp, có móng, nhìn chéo: cố giống thật nhưng lại thành dị dạng.
+
+Hình dạy học cần **ít mà đúng**: một bàn tay, ngón đang làm thật rõ, đặt đúng chỗ, đi đúng chiều.
+
+Ngón ở mặt sau hoặc mặt dưới bị khối che. Khi ngón đang làm nằm ở đó, khối chuyển sang trong
+suốt và có nhãn “mặt sau” hoặc “mặt dưới” ở điểm chạm.
 
 ## 2. Chuỗi hay gặp
 

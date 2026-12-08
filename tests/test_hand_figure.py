@@ -8,10 +8,12 @@ layer at that point. What is left to check is the physics of each contact:
 * it is on the cube's surface, in the layer that turns, and away from the turning
   axis (a push on the axis turns nothing);
 * that finger can reach it (a right finger on the right half, a thumb on the front,
-  a ring finger at the back or the bottom);
-* the push goes the way the text of the move says (U: the front goes left...);
+  a ring finger at the back or the bottom, an index on its own side of the top layer);
+* the push goes the way the text of the move says (U: the right index pulls the right
+  edge of the top layer towards you...);
 * every move and every finger the trainer names has a picture, and each picture is
-  well-formed SVG.
+  well-formed SVG: a cube seen from the side of the hand at work, whose layer turns,
+  and one hand drawn like an icon whose finger at work is out and on its contact.
 """
 
 import json
@@ -68,8 +70,8 @@ LAYER = {
     "F": lambda x, y, z: z > 0.5, "B": lambda x, y, z: z < -0.5,
     "M": lambda x, y, z: abs(x) < 0.5,
 }
-# The faces each finger can reach without letting go of the cube.
-REACH = {"T": "F", "I": "UF", "M": "UFB", "R": "BD", "P": "BD"}
+# The faces each finger can reach without letting go of the cube ("S": its hand's side).
+REACH = {"T": "F", "I": "UFS", "M": "UFBS", "R": "BDS", "P": "BDS"}
 
 
 def face_of(p):
@@ -137,13 +139,13 @@ def test_each_hand_stays_on_its_own_side():
 
 def test_each_finger_touches_only_faces_it_can_reach():
     for key, _, finger, at, _, _ in contacts():
-        assert face_of(at) in REACH[finger[1]], key
+        assert face_of(at) in REACH[finger[1]].replace("S", finger[0]), key
 
 
 # -- the push agrees with the words of the move (on screen: x right, y down) --------------------
 
 @pytest.mark.parametrize("key, sign", [
-    ("U RI", (-1, 0)), ("U' LI", (1, 0)), ("U LI", (1, 0)), ("U' RI", (-1, 0)),
+    ("U RI", (-1, 1)), ("U' LI", (1, 1)), ("U LI", (1, -1)), ("U' RI", (-1, -1)),
     ("F RI", (0, 1)), ("F' RT", (0, -1)), ("F LT", (0, -1)), ("F' LI", (0, 1)),
     ("D LR", (0, 1)), ("D' RR", (0, 1)), ("B RR", (0, -1)), ("B' LR", (0, -1)),
     ("M LR", (0, -1)), ("M' RR", (0, 1)),
@@ -155,33 +157,58 @@ def test_the_push_on_screen_goes_the_way_the_text_says(key, sign):
             assert c * s > 0, (key, push)
 
 
-def test_the_flick_of_u_goes_sideways_not_down():
-    """The index flicks U along the front: its arrow on screen is nearly horizontal."""
-    for key in ("U RI", "U' LI", "U2 RIM", "U2 LIM"):
-        dx, dy = data()[key]["tips"][0]["push"]
-        assert abs(dy) < 0.2 * abs(dx), (key, dx, dy)
+@pytest.mark.parametrize("key, side", [("U RI", 1), ("U2 RIM", 1), ("U' LI", -1), ("U2 LIM", -1),
+                                       ("D' RR", 1), ("D LR", -1)])
+def test_the_flick_pulls_the_edge_of_its_hands_side_towards_you(key, side):
+    """U: the right index hooks the back of the right side of the top layer and pulls it
+    forwards, along the right edge (D', with the ring finger, on the bottom layer)."""
+    for tip in data()[key]["tips"]:
+        x, y, z = tip["at"]
+        assert x == 1.5 * side and z < 0, (key, tip["at"])
+        vx, vy, vz = tip["push3d"]
+        assert vz > 0 and abs(vx) < 1e-9 and abs(vy) < 1e-9, (key, tip["push3d"])
 
 
 @pytest.mark.parametrize("key, up", [("R RW", True), ("R' RW", False), ("L LW", False), ("L' LW", True)])
-def test_a_wrist_move_lifts_or_lowers_the_whole_hand(key, up):
+def test_a_wrist_move_lifts_or_lowers_the_front_of_its_layer(key, up):
     dy = data()[key]["wrist"]["push"][1]
     assert (dy < 0) if up else (dy > 0)
 
 
 def test_a_finger_hidden_behind_the_cube_is_marked_so():
-    for key, _, _, at, _, _ in contacts():
+    """Each picture is seen from its hand's side: U, F and that side show."""
+    for key, _, finger, at, _, _ in contacts():
         tip = next(t for t in data()[key]["tips"] if t["at"] == at)
-        assert tip["hidden"] == (face_of(at) not in ("U", "F")), key
+        assert tip["hidden"] == (face_of(at) not in ("U", "F", finger[0])), key
+
+
+# -- the camera ---------------------------------------------------------------------------------
+
+FACES = {  # corners of each face, counter-clockwise seen from outside
+    "U": [(-1.5, 1.5, 1.5), (1.5, 1.5, 1.5), (1.5, 1.5, -1.5), (-1.5, 1.5, -1.5)],
+    "D": [(-1.5, -1.5, -1.5), (1.5, -1.5, -1.5), (1.5, -1.5, 1.5), (-1.5, -1.5, 1.5)],
+    "F": [(-1.5, -1.5, 1.5), (1.5, -1.5, 1.5), (1.5, 1.5, 1.5), (-1.5, 1.5, 1.5)],
+    "B": [(1.5, -1.5, -1.5), (-1.5, -1.5, -1.5), (-1.5, 1.5, -1.5), (1.5, 1.5, -1.5)],
+    "R": [(1.5, -1.5, 1.5), (1.5, -1.5, -1.5), (1.5, 1.5, -1.5), (1.5, 1.5, 1.5)],
+    "L": [(-1.5, -1.5, -1.5), (-1.5, -1.5, 1.5), (-1.5, 1.5, 1.5), (-1.5, 1.5, -1.5)],
+}
+
+
+@pytest.mark.parametrize("side", ["R", "L"])
+def test_the_camera_on_a_hands_side_sees_the_top_the_front_and_that_side(side):
+    pts = js(f"return {json.dumps(FACES)};".replace("return", "const F2 =") +
+             f"const out = {{}}; for (const k in F2) out[k] = F2[k].map((p) => H.project(p, {json.dumps(side)})); return out;")
+    seen = set()
+    for face, ps in pts.items():
+        area = sum(ps[i][0] * ps[(i + 1) % 4][1] - ps[(i + 1) % 4][0] * ps[i][1] for i in range(4))
+        if area < 0:          # counter-clockwise on a screen whose y goes down
+            seen.add(face)
+    assert seen == {"U", "F", side}
+    for ps in pts.values():
+        assert all(0 <= x <= 360 and 0 <= y <= 300 for x, y in ps)
 
 
 # -- the drawing --------------------------------------------------------------------------------
-
-def test_the_projection_puts_the_front_face_where_the_drawing_expects():
-    pts = js("return [H.project([-1.5, 1.5, 1.5]), H.project([1.5, -1.5, 1.5]), H.project([0, 1.5, -1.5])];")
-    assert [round(c) for c in pts[0]] == [105, 120]
-    assert [round(c) for c in pts[1]] == [255, 270]
-    assert pts[2][1] < 120     # the back edge of the top face is above the front one
-
 
 def test_every_picture_is_well_formed_svg_with_its_finger_highlighted():
     svgs = js("""
@@ -203,11 +230,11 @@ def test_an_unknown_move_or_finger_has_no_picture():
 
 
 def test_every_stroke_of_every_picture_lies_inside_its_view_box():
-    """The picture is cropped to the drawing: no fingertip or arrowhead may fall outside."""
+    """No corner of the cube, arrowhead or label may fall outside (the hand has its own test)."""
     out = js("""
       const res = [];
       for (const m of F.MOVES) for (const f of [m.finger, ...(m.also || [])]) {
-        const s = H.svg(m.move, f, { animate: false });
+        const s = H.svg(m.move, f, { animate: false }).replace(/<g class="hf-hand[\s\S]*?<\/g><\/g><\/g>/, "");
         const [x0, y0, w, h] = s.match(/viewBox="([^"]+)"/)[1].split(" ").map(Number);
         for (const attr of s.matchAll(/(?:points|d)="([^"]*)"/g))
           for (const p of attr[1].matchAll(/(-?[\\d.]+)[ ,](-?[\\d.]+)/g))
@@ -219,51 +246,91 @@ def test_every_stroke_of_every_picture_lies_inside_its_view_box():
         assert 0 <= x <= w + 5 and 0 <= y <= h + 5, (key, x, y)
 
 
-# -- the drawing: a hand like an icon ---------------------------------------------------------------
-FINGER = re.compile(r'<path class="[^"]*hf-finger[^"]*" data-f="(\w\w)" d="([^"]+)"([^>]*)>')
+# -- the hand: one icon, with parameters ------------------------------------------------------
+DIGIT = re.compile(r'<path class="[^"]*hf-finger[^"]*" data-f="(\w\w)" data-state="(\w+)"')
 
 
-def drawn_fingers(svg):
-    """{code: (width, centre line, rest of the tag)} of the fingers drawn in a picture."""
-    out = {}
-    for code, d, rest in FINGER.findall(svg):
-        pts = [tuple(map(float, p)) for p in re.findall(r"(-?[\d.]+) (-?[\d.]+)", d)]
-        out[code] = (float(re.search(r'stroke-width="([\d.]+)"', rest).group(1)), pts, rest)
-    return out
-
-
-def still_pictures():
-    return js("""
-      const out = {};
-      for (const m of F.MOVES) for (const f of [m.finger, ...(m.also || [])]) out[m.move + " " + f] = H.svg(m.move, f, { animate: false });
+def pictures(animate=False):
+    return js(f"""
+      const out = {{}};
+      for (const m of F.MOVES) for (const f of [m.finger, ...(m.also || [])]) out[m.move + " " + f] = H.svg(m.move, f, {{ animate: {json.dumps(animate)} }});
       return out;""")
 
 
-def test_every_picture_shows_both_hands_with_five_fingers_each():
-    for key, svg in still_pictures().items():
-        assert sorted(drawn_fingers(svg)) == sorted(h + f for h in "LR" for f in "TIMRP"), key
+def test_every_picture_shows_the_one_hand_at_work_with_its_thumb_and_four_fingers():
+    for key, svg in pictures().items():
+        code = key.split()[1]
+        digits = [d for d, _ in DIGIT.findall(svg)]
+        assert sorted(digits) == sorted(code[0] + f for f in "TIMRP"), key
+        assert svg.count('class="hf-hand') == 1, key
 
 
-def test_a_finger_is_one_even_round_ended_stroke_with_a_dark_outline():
-    """Like an icon: a finger keeps its width from root to tip, its end is round, and a
-    dark outline (the same few pixels for every part of the hand) runs round it."""
-    for key, svg in still_pictures().items():
-        for code, (width, pts, rest) in drawn_fingers(svg).items():
-            assert 'stroke-linecap="round"' in rest, (key, code)
-            outline = re.search(r'<path d="[^"]+"[^>]* stroke="#2b1d16" stroke-width="([\d.]+)"[^>]*>(?:</path>)?'
-                                r'<path class="[^"]*hf-finger[^"]*" data-f="' + code, svg)
-            assert outline and float(outline.group(1)) == width + 6, (key, code)
+def test_the_fingers_at_work_are_out_and_the_others_folded_like_the_icon():
+    """A pointing hand for the index, two fingers out for index + middle, the thumb out
+    for a thumb, the whole hand open for a wrist; the rest fold into bumps."""
+    for key, svg in pictures().items():
+        code = key.split()[1]
+        state = {d[1]: s for d, s in DIGIT.findall(svg)}
+        if code.endswith("W"):
+            assert all(state[f] == "up" for f in "IMRP"), (key, state)
+            continue
+        working = set(code[1:])
+        for f in "IMRP":
+            assert state[f] == ("up" if f in working else "fold"), (key, f, state)
+        assert state["T"] == ("up" if "T" in working else "out"), (key, state)
 
 
-def test_the_fingers_are_in_proportion():
-    """A thumb is the widest, a little finger the narrowest; no finger is a stub or longer
-    than the palm is wide twice over."""
-    for key, svg in still_pictures().items():
-        fingers = drawn_fingers(svg)
-        for hand in "LR":
-            w = {f: fingers[hand + f][0] for f in "TIMRP"}
-            assert w["T"] > w["I"] == w["M"] >= w["R"] > w["P"], (key, w)
-            for f in "TIMRP":
-                pts = fingers[hand + f][1]
-                length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
-                assert 25 <= length <= 120, (key, hand + f, round(length))
+def test_the_fingertip_at_work_stands_on_its_contact():
+    out = js(r"""
+      const res = [];
+      for (const m of F.MOVES) for (const f of [m.finger, ...(m.also || [])]) {
+        const p = H.pose(m.move, f);
+        if (p.wrist) continue;
+        const s = H.svg(m.move, f, { animate: false });
+        const at = s.match(/class="hf-hand[^"]*" transform="translate\(([-\d.]+) ([-\d.]+)\)"/);
+        res.push([m.move + " " + f, [+at[1], +at[2]], H.project(p.tips[0].at, f[0])]);
+      }
+      return res;""")
+    assert len(out) > 20
+    for key, drawn, contact in out:
+        assert math.dist(drawn, contact) < 0.1, (key, drawn, contact)
+
+
+def test_the_hand_stays_inside_the_picture():
+    """The corners of the icon (fingertips to the wrist) land inside the view box."""
+    out = js(r"""
+      const res = [];
+      for (const m of F.MOVES) for (const f of [m.finger, ...(m.also || [])]) {
+        const s = H.svg(m.move, f, { animate: false });
+        const t = s.match(/class="hf-hand[^"]*" transform="translate\(([-\d.]+) ([-\d.]+)\)"><g transform="rotate\(([-\d.]+)\)"><g transform="scale\(([-\d.]+) ([-\d.]+)\) translate\(([-\d.]+) ([-\d.]+)\)"/);
+        const [tx, ty, rot, sx, sy, ax, ay] = t.slice(1).map(Number), r = rot * Math.PI / 180;
+        for (const [x, y] of [[-2.1, -3.35], [2.05, -3.35], [-2.1, 5.6], [2.05, 5.6]]) {
+          const u = (x + ax) * sx, v = (y + ay) * sy;
+          res.push([m.move + " " + f, tx + u * Math.cos(r) - v * Math.sin(r), ty + u * Math.sin(r) + v * Math.cos(r)]);
+        }
+      }
+      return res;""")
+    bad = sorted({(key, round(x), round(y)) for key, x, y in out if not (-2 <= x <= 362 and -2 <= y <= 302)})
+    assert not bad
+
+
+def test_while_it_plays_the_layer_turns_and_the_hand_goes_with_it():
+    for key, svg in pictures(animate=True).items():
+        assert '<animate attributeName="points"' in svg, key          # the stickers of the layer move
+        hand = svg[svg.index('class="hf-hand'):]
+        assert 'type="translate"' in hand, key                          # the hand rides the layer
+        if key.split()[1].endswith("W"):
+            assert 'type="rotate"' in hand, key                         # a wrist turns the hand
+
+
+@pytest.mark.parametrize("key", ["R RW", "R' RW", "R2 RW", "L LW", "L' LW", "L2 LW"])
+def test_a_wrist_move_rolls_the_palm_round_the_axis_of_the_layer(key):
+    """A wrist turn is a turn: where the palm rests keeps its distance from the axis (the x
+    axis) and goes the way the layer goes. Sliding the hand up or down was a wrong picture."""
+    p = data()[key] if key in data() else js(f"return H.pose(...{json.dumps(key.split())});")
+    w = {"R": (-1, 0, 0), "R'": (1, 0, 0), "L": (1, 0, 0), "L'": (-1, 0, 0)}[p["turn"]]
+    a, b = p["wrist"]["roll"]["hand"]
+    assert a[0] == pytest.approx(b[0])
+    assert math.hypot(a[1], a[2]) == pytest.approx(math.hypot(b[1], b[2]))
+    v = (w[1] * a[2] - w[2] * a[1], w[2] * a[0] - w[0] * a[2], w[0] * a[1] - w[1] * a[0])
+    assert sum((bi - ai) * vi for ai, bi, vi in zip(a, b, v)) > 0

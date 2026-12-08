@@ -256,7 +256,7 @@ input[type=text] { flex: 1 1 220px; font-family: ui-monospace, "SF Mono", Menlo,
           background: var(--paper); min-height: 64px; }
 .ft-words { display: flex; align-items: baseline; gap: 14px; flex: 1 1 auto; flex-wrap: wrap; min-width: 0; }
 .ft-now .ft-hand { flex: 0 0 auto; width: 190px; }
-/* Hand pictures (hand_figure.js): a 360x270 picture, scaled to the space. */
+/* Hand pictures (hand_figure.js): a 360x300 picture, scaled to the space. */
 .ft-hand svg { display: block; width: 100%; height: auto; }
 .ft-figure .ft-hand { max-width: 300px; margin: 6px auto 0; }
 .ft-pick { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 4px; }
