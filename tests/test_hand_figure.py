@@ -16,6 +16,7 @@ layer at that point. What is left to check is the physics of each contact:
 
 import json
 import math
+import re
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
@@ -216,3 +217,53 @@ def test_every_stroke_of_every_picture_lies_inside_its_view_box():
     assert len(out) > 1000
     for key, x, y, w, h in out:
         assert 0 <= x <= w + 5 and 0 <= y <= h + 5, (key, x, y)
+
+
+# -- the drawing: a hand like an icon ---------------------------------------------------------------
+FINGER = re.compile(r'<path class="[^"]*hf-finger[^"]*" data-f="(\w\w)" d="([^"]+)"([^>]*)>')
+
+
+def drawn_fingers(svg):
+    """{code: (width, centre line, rest of the tag)} of the fingers drawn in a picture."""
+    out = {}
+    for code, d, rest in FINGER.findall(svg):
+        pts = [tuple(map(float, p)) for p in re.findall(r"(-?[\d.]+) (-?[\d.]+)", d)]
+        out[code] = (float(re.search(r'stroke-width="([\d.]+)"', rest).group(1)), pts, rest)
+    return out
+
+
+def still_pictures():
+    return js("""
+      const out = {};
+      for (const m of F.MOVES) for (const f of [m.finger, ...(m.also || [])]) out[m.move + " " + f] = H.svg(m.move, f, { animate: false });
+      return out;""")
+
+
+def test_every_picture_shows_both_hands_with_five_fingers_each():
+    for key, svg in still_pictures().items():
+        assert sorted(drawn_fingers(svg)) == sorted(h + f for h in "LR" for f in "TIMRP"), key
+
+
+def test_a_finger_is_one_even_round_ended_stroke_with_a_dark_outline():
+    """Like an icon: a finger keeps its width from root to tip, its end is round, and a
+    dark outline (the same few pixels for every part of the hand) runs round it."""
+    for key, svg in still_pictures().items():
+        for code, (width, pts, rest) in drawn_fingers(svg).items():
+            assert 'stroke-linecap="round"' in rest, (key, code)
+            outline = re.search(r'<path d="[^"]+"[^>]* stroke="#2b1d16" stroke-width="([\d.]+)"[^>]*>(?:</path>)?'
+                                r'<path class="[^"]*hf-finger[^"]*" data-f="' + code, svg)
+            assert outline and float(outline.group(1)) == width + 6, (key, code)
+
+
+def test_the_fingers_are_in_proportion():
+    """A thumb is the widest, a little finger the narrowest; no finger is a stub or longer
+    than the palm is wide twice over."""
+    for key, svg in still_pictures().items():
+        fingers = drawn_fingers(svg)
+        for hand in "LR":
+            w = {f: fingers[hand + f][0] for f in "TIMRP"}
+            assert w["T"] > w["I"] == w["M"] >= w["R"] > w["P"], (key, w)
+            for f in "TIMRP":
+                pts = fingers[hand + f][1]
+                length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+                assert 25 <= length <= 120, (key, hand + f, round(length))

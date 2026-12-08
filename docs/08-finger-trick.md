@@ -32,7 +32,7 @@ Bảng trong app ghi cả cách thay thế (`also`), vì nước trước để 
 
 ### Hình bàn tay
 
-Mỗi nước trong app có một hình hai bàn tay cầm khối. Ngón đang làm có viền cam và đẩy theo
+Mỗi nước trong app có một hình hai bàn tay cầm khối. Ngón đang làm tô màu cam và đẩy theo
 mũi tên cam. Mũi tên xanh cho biết lớp quay theo chiều nào. Nếu nước có cách thay thế, có nút
 “Khác: …” để đổi hình. Khi luyện theo nhịp, hình đổi theo từng nước và ngón đẩy đúng nhịp.
 Bấm một nước trong chuỗi để xem riêng hình của nước đó.
@@ -51,13 +51,21 @@ Hình không vẽ tay từng cái mà tính ra từ một khối 3D thật (`han
 - Bài học từ test: lúc đầu ngón trỏ làm U được đặt *trên mặt trên*, ở góc phải-trước. Ở đó góc
   khối đi **chéo** (sang trái và về phía người cầm), nên mũi tên chỉ chéo xuống. Ngón trỏ thật
   chạm vào **mặt trước** của hàng trên, nơi lớp đi ngang sang trái. Đó mới là cú búng U.
-- Bàn tay cũng được tính, không phải hình dán. Mỗi ngón rời khớp theo hướng tự nhiên rồi uốn
-  về điểm chạm (một đường cong bậc ba), thon dần về đầu ngón, có móng ở những ngón nhìn thấy.
-  Đường viền vẽ trước, phần da vẽ sau phủ lên, nên lòng bàn tay và các ngón liền một khối. Bản
-  đầu dùng các ống thẳng đều nhau gắn vào một khối tròn, trông như găng tay: đúng về vật lý
-  nhưng người xem thấy giả. Hình dạy học cũng phải dễ nhìn.
+- Bàn tay vẽ theo kiểu **icon**: viền đậm đều một độ dày, mỗi ngón là một nét bút đều từ gốc
+  tới ngọn, đầu tròn. Lòng bàn tay rộng chừng bốn ngón, hẹp lại ở cổ tay và cắt phẳng. Ngón
+  cái ra mặt trước, ngón trỏ cong qua nóc khối. Ba ngón còn lại khuất sau khối, nên chỉ thấy
+  khúc gập sát cạnh khối, xếp chồng như nắm tay nhìn nghiêng.
+  - Thứ tự vẽ: viền của một ngón rồi phần da của nó, ngón này đến ngón kia. Nhờ vậy có một
+    đường mảnh tách hai ngón cạnh nhau. Lưng bàn tay phủ lên sau cùng để che gốc ngón, nên
+    bàn tay và các ngón liền một đường viền.
+  - Test giữ tỉ lệ: mỗi bàn tay có đủ 5 ngón, đầu tròn, có viền; ngón cái to nhất, ngón út nhỏ
+    nhất; không ngón nào quá ngắn hay quá dài.
+  - Hai bản trước, một bản là ống thẳng gắn vào khối tròn, một bản là ngón thon có móng trên
+    lòng bàn tay to, đều bị chê: bàn tay chiếm hết chỗ, còn ngón thì không nhìn rõ. Hình dạy học
+    cần **cân đối và dễ đọc** hơn là giống thật từng chi tiết.
 - Ngón ở mặt sau hoặc mặt dưới bị khối che. Khi ngón đang làm nằm ở đó, khối chuyển sang trong
-  suốt, các cạnh khuất vẽ nét đứt, và ngón có nhãn “mặt sau” hoặc “mặt dưới”.
+  suốt, các cạnh khuất vẽ nét đứt, đường ngón đi tới điểm chạm hiện viền đứt xuyên qua khối, và
+  ngón có nhãn “mặt sau” hoặc “mặt dưới”.
 
 ## 2. Chuỗi hay gặp
 
