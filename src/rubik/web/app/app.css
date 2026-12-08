@@ -109,7 +109,8 @@ h2 { font-size: 16px; margin: 18px 0 6px; }
 
 .toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 10px; }
 .mat button { background: #2c3546; color: var(--mat-ink); border: 1px solid #3a4558; }
-.mat button:hover { border-color: #8fb0ff; }
+/* Touch screens keep :hover on the last tapped element; only real pointers get it. */
+@media (hover: hover) { .mat button:hover { border-color: #8fb0ff; } }
 .speed { display: flex; align-items: center; gap: 6px; font-size: 14px; color: #b8c1d1; margin-left: auto; }
 .speed input { width: 90px; }
 
@@ -131,7 +132,7 @@ h2 { font-size: 16px; margin: 18px 0 6px; }
 
 button { border-radius: 10px; border: 1px solid var(--line); background: var(--card); padding: 8px 14px;
          cursor: pointer; min-height: 40px; }
-button:hover { border-color: var(--accent); }
+@media (hover: hover) { button:hover { border-color: var(--accent); } }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #8fb0ff; outline-offset: 2px; }
 button:disabled { opacity: .5; cursor: default; }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
@@ -264,7 +265,9 @@ h3 { font-size: 15px; margin: 16px 0 4px; }
 
 @media (max-width: 600px) {
   .tabs { margin: -4px -8px 14px; }
-  .tabs button { flex: 1 1 0; padding: 10px 2px; font-size: 14px; white-space: nowrap; }
+  /* Five labels do not fit one line on a phone: let a two-word label wrap onto two
+     lines inside its own tab instead of spilling over its neighbours. */
+  .tabs button { flex: 1 1 auto; min-width: min-content; padding: 6px 4px; font-size: 14px; line-height: 1.2; white-space: normal; }
   .cards { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
