@@ -120,7 +120,7 @@ def _raw_files() -> dict[str, bytes]:
         "index.html": app.joinpath("index.html").read_bytes(),
         ".nojekyll": b"",  # serve files as they are, no Jekyll processing
     }
-    for name in ("app.js", "app_logic.js", "fingertricks.js", "camera_scan.js", "app.css"):
+    for name in ("app.js", "app_logic.js", "fingertricks.js", "hand_figure.js", "camera_scan.js", "app.css"):
         files[f"static/{name}"] = app.joinpath(name).read_bytes()
     for name in ("cube_model.js", "renderer3d.js", "twisty.js", "puzzles.js", "twisty_renderer.js",
                  "twisty_solver.js", "twisty_worker.js"):

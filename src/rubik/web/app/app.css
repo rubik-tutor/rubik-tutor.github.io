@@ -252,8 +252,21 @@ input[type=text] { flex: 1 1 220px; font-family: ui-monospace, "SF Mono", Menlo,
 .ft-bpm { font-size: 22px; font-weight: 700; width: 4.2em; text-align: center; font-variant-numeric: tabular-nums;
           padding: 6px 4px; }
 .ft-tempo-info { margin: 0 0 10px; font-size: 14px; }
-.ft-now { display: flex; align-items: baseline; gap: 14px; padding: 12px 14px; margin: 10px 0; border-radius: 12px;
+.ft-now { display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin: 10px 0; border-radius: 12px;
           background: var(--paper); min-height: 64px; }
+.ft-words { display: flex; align-items: baseline; gap: 14px; flex: 1 1 auto; flex-wrap: wrap; min-width: 0; }
+.ft-now .ft-hand { flex: 0 0 auto; width: 190px; }
+/* Hand pictures (hand_figure.js): a 360x270 picture, scaled to the space. */
+.ft-hand svg { display: block; width: 100%; height: auto; }
+.ft-figure .ft-hand { max-width: 300px; margin: 6px auto 0; }
+.ft-pick { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 4px; }
+.ft-pick button { min-height: 32px; padding: 3px 10px; font-size: 13px; }
+.ft-pick button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+button.ft-step { background: none; border: 0; padding: 0; min-height: 0; font: inherit; color: inherit; cursor: pointer; }
+@media (max-width: 600px) {
+  .ft-now { flex-direction: column; align-items: stretch; }
+  .ft-now .ft-hand { width: min(100%, 210px); margin: 0 auto; }
+}
 .ft-now .ft-token { font-size: 34px; }
 .ft-check { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
 .ft-check input { width: 20px; height: 20px; }

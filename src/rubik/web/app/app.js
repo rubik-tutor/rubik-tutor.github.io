@@ -645,6 +645,19 @@
     if (id === "coord") body.replaceChildren(fingerCoordination());
     if (id === "train") body.replaceChildren(...fingerTrainer());
   }
+  /**
+   * A picture of the hands making `move` with finger `code` (HandFigure: the finger at
+   * work in orange, pushing the way the layer turns). Still when the reader asked for
+   * less motion. `opts` go to HandFigure.svg.
+   */
+  const lessMotion = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function handFigure(move, code, opts = {}) {
+    const box = el("div", "ft-hand");
+    box.innerHTML = HandFigure.svg(move, code, { label: `${move}: ${FT.FINGERS[code] || ""}`,
+                                                 ...opts, animate: opts.animate !== false && !lessMotion() });
+    return box;
+  }
+
   /** Turn the 3D cube (the 3x3) through `moves`, as the learner would. */
   const showOnCube = (moves) => { if (is3()) moves.forEach((m) => perform(m)); };
 
@@ -665,19 +678,40 @@
         see.title = "Xoay " + m.move + " trên khối 3D";
         see.onclick = () => showOnCube([m.move]);
         head.appendChild(see);
-        card.append(head, el("p", "ft-how", m.how));
+        // The picture, with a button per finger when there is more than one way.
+        const figure = el("div", "ft-figure");
+        const codes = [m.finger, ...(m.also || [])];
+        const show = (code) => {
+          figure.replaceChildren(handFigure(m.move, code));
+          if (codes.length > 1) {
+            const pick = el("div", "ft-pick");
+            for (const c of codes) {
+              const b = el("button", "", (c === m.finger ? "" : "Khác: ") + FT.FINGERS[c]);
+              b.setAttribute("aria-pressed", c === code);
+              b.onclick = () => show(c);
+              pick.appendChild(b);
+            }
+            figure.appendChild(pick);
+          }
+        };
+        show(m.finger);
+        card.append(head, figure, el("p", "ft-how", m.how));
         cards.appendChild(card);
       }
       out.push(cards);
     }
     return out;
   }
-  /** A sequence's moves, each with its finger underneath. `idPrefix` gives each an id. */
-  function fingeringRow(seq, idPrefix) {
+  /**
+   * A sequence's moves, each with its finger underneath. `idPrefix` gives each an id;
+   * `onPick(x)`, if given, makes each move a button.
+   */
+  function fingeringRow(seq, idPrefix, onPick) {
     const row = el("div", "ft-row");
     FT.fingering(seq).forEach((x, i) => {
-      const step = el("div", "ft-step");
+      const step = el(onPick ? "button" : "div", "ft-step");
       if (idPrefix) step.id = idPrefix + i;
+      if (onPick) { step.title = `Xem tay làm ${x.move}`; step.onclick = () => onPick(x); }
       step.append(el("span", "move", x.move), el("span", "ft-label", x.label));
       row.appendChild(step);
     });
@@ -818,7 +852,11 @@
     form.append(seqLabel, repsLabel);
     const now = el("div", "ft-now");
     now.id = "ftNow";
-    now.append(el("span", "ft-token", "—"), el("span", "ft-finger", "Bấm “Theo nhịp” và làm theo trên khối thật"));
+    const first = FT.fingering(seq)[0];
+    const words = el("div", "ft-words");
+    words.append(el("span", "ft-token", "—"), el("span", "ft-finger", "Bấm “Theo nhịp” và làm theo trên khối thật. " +
+                                                     "Bấm một nước ở trên để xem tay làm nước đó."));
+    now.append(words, handFigure(first.move, first.finger));
     const go = el("button", "primary", "▶ Theo nhịp");
     go.id = "ftGo";
     go.onclick = () => (drill ? stopDrill() : startDrill());
@@ -832,7 +870,7 @@
     result.id = "ftResult";
     const record = el("p", "muted");
     record.id = "ftRecord";
-    const box = [plan, form, tempo, tempoInfo, fingeringRow(seq, "ft-"), now, buttons, result, record];
+    const box = [plan, form, tempo, tempoInfo, fingeringRow(seq, "ft-", (x) => { if (!drill) setNow(x.move, x.label, [x.move, x.finger]); }), now, buttons, result, record];
     setTimeout(() => { showTempo(tempoOf(seq)); showRecord(); });
     return box;
   }
@@ -869,9 +907,14 @@
     const n = FT.tokens(currentSeq().alg).length;
     for (let i = 0; i < n; i++) { const c = $("ft-" + i); if (c) c.classList.toggle("current", i === k); }
   }
-  function setNow(token, text) {
+  /** The big "now" box of the trainer; `hand`: [move, finger, opts] to picture. */
+  function setNow(token, text, hand) {
     const box = $("ftNow");
-    if (box) box.replaceChildren(el("span", "ft-token", token), el("span", "ft-finger", text));
+    if (!box) return;
+    const words = el("div", "ft-words");
+    words.append(el("span", "ft-token", token), el("span", "ft-finger", text));
+    box.replaceChildren(words);
+    if (hand) box.appendChild(handFigure(...hand));
   }
   function startDrill() {
     stopWatch(false);
@@ -880,6 +923,7 @@
     $("ftBpm").value = value;
     const reps = Math.max(1, Math.min(30, +$("ftReps").value || seq.order));
     const plan = FT.drillSchedule(value, unit, steps.length, reps);
+    const gap = 60000 / FT.movesPerMin(value, unit, steps.length);    // ms between two moves
     const ctx = audioContext();
     const t0 = performance.now() + 200, a0 = ctx ? ctx.currentTime + 0.2 : 0;
     const follow = $("ftFollow").checked;
@@ -889,9 +933,14 @@
     plan.events.forEach(({ t, click: kind, k, rep, count }) => {
       if (ctx && kind) drill.nodes.push(click(ctx, a0 + t / 1000, kind));
       drill.timers.push(setTimeout(() => {
-        if (k < 0) { setNow(String(count), "Chuẩn bị — đặt tay lên khối…"); return; }
+        if (k < 0) {
+          setNow(String(count), "Chuẩn bị — đặt tay lên khối…", [steps[0].move, steps[0].finger, { animate: false }]);
+          return;
+        }
         highlight(k);
-        setNow(steps[k].move, `${steps[k].label} · lượt ${rep}/${reps}`);
+        // The finger pushes once, within the beat.
+        setNow(steps[k].move, `${steps[k].label} · lượt ${rep}/${reps}`,
+               [steps[k].move, steps[k].finger, { once: true, dur: Math.min(1.2, (gap * 0.9) / 1000) }]);
         if (follow) showOnCube([steps[k].move]);
       }, t0 + t - performance.now()));
     });

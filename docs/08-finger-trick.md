@@ -30,6 +30,30 @@ xuống, lớp trên quay theo chiều kim đồng hồ, nên mặt trước đi
 ở *phía trước* và đẩy sang trái. Nếu cùng ngón đó đặt ở phía sau mà đẩy sang trái thì lại là U'.
 Bảng trong app ghi cả cách thay thế (`also`), vì nước trước để tay ở đâu thì chọn ngón ở đó.
 
+### Hình bàn tay
+
+Mỗi nước trong app có một hình hai bàn tay cầm khối. Ngón đang làm được tô cam và đẩy theo
+mũi tên cam. Mũi tên xanh cho biết lớp quay theo chiều nào. Nếu nước có cách thay thế, có nút
+“Khác: …” để đổi hình. Khi luyện theo nhịp, hình đổi theo từng nước và ngón đẩy đúng nhịp.
+Bấm một nước trong chuỗi để xem riêng hình của nước đó.
+
+Hình không vẽ tay từng cái mà tính ra từ một khối 3D thật (`hand_figure.js`):
+
+- Khối được chiếu phối cảnh, nhìn từ trước và hơi từ trên xuống, nên thấy mặt trên và mặt trước.
+- Mỗi ngón có một **điểm chạm** trên khối. Chiều đẩy là vận tốc thật của lớp tại điểm đó,
+  **v = ω × p** (ω là vector quay của lớp, p là điểm chạm), bỏ đi phần vuông góc với mặt ngón
+  đang chạm. Vì vậy mũi tên không thể chỉ sai chiều.
+- Test kiểm tra các định luật vật lý của từng điểm chạm:
+  - nằm trên mặt khối và thuộc lớp đang quay;
+  - đủ xa trục quay (đẩy ngay trên trục thì không quay được gì);
+  - ngón đó với tới được: tay phải ở nửa phải, ngón cái ở mặt trước, áp út ở mặt sau hoặc mặt dưới;
+  - chiều đẩy khớp với lời mô tả.
+- Bài học từ test: lúc đầu ngón trỏ làm U được đặt *trên mặt trên*, ở góc phải-trước. Ở đó góc
+  khối đi **chéo** (sang trái và về phía người cầm), nên mũi tên chỉ chéo xuống. Ngón trỏ thật
+  chạm vào **mặt trước** của hàng trên, nơi lớp đi ngang sang trái. Đó mới là cú búng U.
+- Ngón ở mặt sau hoặc mặt dưới bị khối che. Khi ngón đang làm nằm ở đó, khối chuyển sang trong
+  suốt, các cạnh khuất vẽ nét đứt, và ngón có nhãn “mặt sau” hoặc “mặt dưới”.
+
 ## 2. Chuỗi hay gặp
 
 13 chuỗi, xếp theo ba mức: sexy move `R U R' U'`, bản ngược và bản tay trái, sledgehammer,

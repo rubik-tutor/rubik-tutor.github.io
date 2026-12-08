@@ -43,7 +43,7 @@ rubik serve --port 8447            # mở http://127.0.0.1:8447
 Trang web gồm: khối 3D xoay được (nút bấm, bàn phím, hoàn tác), **Giải** (CFOP / hai pha /
 ngắn nhất, phát lại từng bước), **Gợi ý**, **Nhập khối** (quét khối thật bằng camera —
 [Bài 9](docs/09-quet-camera.md) — hoặc tô màu bằng tay, báo đúng định luật bị vi phạm), **Công thức** (thư viện OLL/PLL có hình) và **Finger trick**: ngón nào làm
-nước nào (U D L R F B, M; nước ngược và hai lần), 13 chuỗi hay gặp với ngón cho từng nước, cách
+nước nào (U D L R F B, M; nước ngược và hai lần — có hình bàn tay: ngón nào, đẩy chiều nào), 13 chuỗi hay gặp với ngón cho từng nước, cách
 phối hợp các ngón, và bài luyện tăng tốc (máy đếm nhịp, bấm giờ, nhịp tự tăng khi bạn thấy dễ —
 [Bài 8](docs/08-finger-trick.md)).
 
