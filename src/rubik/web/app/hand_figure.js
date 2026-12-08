@@ -111,32 +111,66 @@ const HandFigure = (() => {
   }
 
   /*
-   * The right hand on screen (the left one is its mirror image): where each finger leaves
-   * the hand, and where its tip rests in the home grip (thumb on the front, index on the
-   * top, the other three behind).
+   * The right hand on screen (the left one is its mirror image). Seen from the front, a
+   * hand holding the cube shows its thumb side: the palm stands beside the cube, the
+   * thumb comes forward onto the front face, the index curls over the top, the other
+   * three wrap round the back. Each finger leaves its knuckle in a natural direction
+   * (DIR) and bends towards its contact: a tapered, curved shape with a nail at the tip.
    */
-  const KNUCKLE = { T: [284, 262], I: [276, 120], M: [282, 142], R: [284, 166], P: [282, 190] };
+  const KNUCKLE = { T: [278, 258], I: [272, 122], M: [276, 140], R: [279, 166], P: [279, 192] };
+  const DIR = { T: [-0.75, -0.66], I: [-0.35, -0.94], M: [-0.8, -0.6], R: [-0.95, -0.3], P: [-0.95, 0.1] };
   const HOME = { T: [1.0, -0.7, 1.5], I: [1.0, 1.5, 1.0], M: [1.0, 0.5, -1.5], R: [1.0, -0.3, -1.5], P: [1.0, -1.0, -1.5] };
-  const WIDTH = { T: 15, I: 13, M: 13, R: 12, P: 10 };
-  const PALM = "M 268 112 C 276 96 304 100 310 124 L 322 210 C 326 250 330 280 352 310 L 290 310 " +
-               "C 292 292 286 282 272 270 C 262 250 270 230 274 200 Z";
+  const WIDTH = { T: [18, 14], I: [14.5, 11.5], M: [14.5, 11.5], R: [13.5, 10.5], P: [12, 9] };   // at the base, at the tip
+  // The palm: from the index knuckle the back of the hand slopes down and out to the
+  // wrist; its inner edge rests against the cube's side (x = 255), leaving no gap.
+  const PALM = "M 260 124 C 264 110 282 106 290 116 C 302 132 320 154 329 190 C 337 228 340 270 352 310 L 290 310 " +
+               "C 290 296 284 284 274 272 C 262 258 253 236 253 214 C 252 190 253 150 253 134 C 254 129 256 126 260 124 Z";
+  const CREASE = "M 270 232 C 280 250 284 270 292 292";        // the fold at the base of the thumb
   const mirror = (pt, hand) => (hand === "R" ? pt : [W - pt[0], pt[1]]);
+  const mirrorDir = (d, hand) => (hand === "R" ? d : [-d[0], d[1]]);
   const mirror3 = (p, hand) => (hand === "R" ? p : [-p[0], p[1], p[2]]);
   const isHidden = (p) => { const n = faceNormal(p); return !n || !(n[1] === 1 || n[2] === 1); };
 
   const f1 = (x) => Math.round(x * 10) / 10;
   const pt = (p) => `${f1(p[0])} ${f1(p[1])}`;
-  /** A finger from knuckle k to tip t, gently bent. */
-  function fingerPath(k, t) {
-    const mid = [(k[0] + t[0]) / 2, (k[1] + t[1]) / 2], d = [t[0] - k[0], t[1] - k[1]];
-    const len = Math.hypot(d[0], d[1]) || 1, bend = Math.min(10, len * 0.15);
-    const c = [mid[0] - (d[1] / len) * bend, mid[1] + (d[0] / len) * bend];
-    return `M ${pt(k)} Q ${pt(c)} ${pt(t)}`;
+  const unit = (d) => { const n = Math.hypot(d[0], d[1]) || 1; return [d[0] / n, d[1] / n]; };
+
+  /**
+   * The outline of a finger from knuckle k (leaving it along dir) to tip t: a cubic
+   * centre line, widened from `base` to `tip` (a little fuller between the joints),
+   * closed by a round fingertip. Returns the path and the tip's direction, for the nail.
+   */
+  function fingerShape(k, dir, t, [base, tip]) {
+    const L = Math.hypot(t[0] - k[0], t[1] - k[1]) || 1;
+    const mid = [k[0] + dir[0] * L * 0.5, k[1] + dir[1] * L * 0.5];
+    const dT = unit([t[0] - mid[0], t[1] - mid[1]]);
+    const c1 = [k[0] + dir[0] * L * 0.42, k[1] + dir[1] * L * 0.42], c2 = [t[0] - dT[0] * L * 0.3, t[1] - dT[1] * L * 0.3];
+    const N = 14, left = [], right = [];
+    let tan = dT;
+    for (let i = 0; i <= N; i++) {
+      const u = i / N, v = 1 - u;
+      const at = [0, 1].map((j) => v * v * v * k[j] + 3 * v * v * u * c1[j] + 3 * v * u * u * c2[j] + u * u * u * t[j]);
+      tan = unit([0, 1].map((j) => 3 * v * v * (c1[j] - k[j]) + 6 * v * u * (c2[j] - c1[j]) + 3 * u * u * (t[j] - c2[j])));
+      const half = (base + (tip - base) * u + 1.5 * Math.sin(Math.PI * u)) / 2;
+      left.push([at[0] - tan[1] * half, at[1] + tan[0] * half]);
+      right.push([at[0] + tan[1] * half, at[1] - tan[0] * half]);
+    }
+    const r = tip * 0.7, a = left[N], b = right[N];
+    const cap = `C ${pt([a[0] + tan[0] * r, a[1] + tan[1] * r])} ${pt([b[0] + tan[0] * r, b[1] + tan[1] * r])} ${pt(b)}`;
+    const d = `M ${left.map(pt).join(" L ")} ${cap} L ${right.reverse().map(pt).join(" L ")} Z`;
+    return { d, tan };
+  }
+  /** A fingernail just short of tip t, along the finger's direction. */
+  function nail(t, tan, w) {
+    const c = [t[0] - tan[0] * w * 0.2, t[1] - tan[1] * w * 0.2], deg = (Math.atan2(tan[1], tan[0]) * 180) / Math.PI;
+    return `<ellipse cx="${f1(c[0])}" cy="${f1(c[1])}" rx="${f1(w * 0.42)}" ry="${f1(w * 0.3)}" ` +
+           `transform="rotate(${f1(deg)} ${f1(c[0])} ${f1(c[1])})" fill="#f8dcd2" stroke="#c9937e" stroke-width=".8"/>`;
   }
 
   // -- the drawing ------------------------------------------------------------------------------
-  const COLORS = { U: "#f5f5f4", F: "#16a34a", body: "#1e2530", skin: "#f1c9a5", skinEdge: "#b4805c",
+  const COLORS = { U: "#f5f5f4", F: "#16a34a", body: "#1e2530", skin: "#f4cdaa", skinDark: "#d99f78", skinEdge: "#a8714f",
                    work: "#fb923c", workEdge: "#c2410c", arrow: "#2563eb" };
+  let uid = 0;          // gradient ids must be unique in a page showing many pictures
 
   /**
    * The stickers of the U and F faces; those outside the turning layer fade. `glass`:
@@ -210,31 +244,42 @@ const HandFigure = (() => {
     const reach = 16;
 
     const behind = [], front = [], xray = [];
+    const id = "hfskin" + uid++;
+    const repeat = `dur="${dur}s" repeatCount="${opts.once ? 1 : "indefinite"}"`;
+    const morph = (from, to) => (animate ? `<animate attributeName="d" values="${from};${to};${to};${from}" keyTimes="0;0.35;0.55;1" ${repeat}/>` : "");
+    const HALO = `fill="none" stroke="${COLORS.work}" stroke-width="8" stroke-linejoin="round" opacity=".95"`;
+    const EDGE = `fill="none" stroke="${COLORS.skinEdge}" stroke-width="3" stroke-linejoin="round"`;
     for (const hand of ["L", "R"]) {
-      const wristHere = p.wrist && code[0] === hand;
-      const parts = { behind: [], front: [] };
-      parts.front.push(`<path d="${PALM}" ${hand === "L" ? `transform="matrix(-1 0 0 1 ${W} 0)" ` : ""}` +
-                       `fill="${wristHere ? COLORS.work : COLORS.skin}" stroke="${wristHere ? COLORS.workEdge : COLORS.skinEdge}" stroke-width="2"/>`);
+      const wristHere = !!(p.wrist && code[0] === hand);
+      const flip = hand === "L" ? ` transform="matrix(-1 0 0 1 ${W} 0)"` : "";
+      // Layers, back to front: orange halo of the working part, outlines, finger fills,
+      // the palm (hiding the roots of the fingers), nails. Outlines drawn first and fills
+      // over them make palm and fingers one silhouette.
+      const L = { behind: { halo: [], edge: [], fill: [] }, front: { halo: [], edge: [], fill: [], nails: [] } };
+      L.front.edge.push(`<path d="${PALM}"${flip} ${EDGE}/>`);
+      if (wristHere) L.front.halo.push(`<path d="${PALM}"${flip} ${HALO}/>`);
       for (const f of ["T", "I", "M", "R", "P"]) {
-        const code1 = hand + f, tip = working.get(code1);
+        const tip = working.get(hand + f);
         const at = tip ? tip.at : mirror3(HOME[f], hand);
-        const k = mirror(KNUCKLE[f], hand), t = project(at), dpath = fingerPath(k, t);
+        const k = mirror(KNUCKLE[f], hand), dir = mirrorDir(DIR[f], hand), t = project(at);
+        const shape = fingerShape(k, dir, t, WIDTH[f]);
         const hidden = tip ? tip.hidden : isHidden(at);
-        const w = WIDTH[f], edge = tip || wristHere ? COLORS.workEdge : COLORS.skinEdge, fill = tip || wristHere ? COLORS.work : COLORS.skin;
-        let anim = "";
+        let anim = "", slide = "";
         if (tip && animate) {
-          const moved = fingerPath(k, [t[0] + tip.push[0] * reach, t[1] + tip.push[1] * reach]);
-          anim = `<animate attributeName="d" values="${dpath};${moved};${moved};${dpath}" keyTimes="0;0.35;0.55;1" ` +
-                 `dur="${dur}s" repeatCount="${opts.once ? 1 : "indefinite"}"/>`;
+          const moved = fingerShape(k, dir, [t[0] + tip.push[0] * reach, t[1] + tip.push[1] * reach], WIDTH[f]);
+          anim = morph(shape.d, moved.d);
+          const m = `${f1(tip.push[0] * reach)} ${f1(tip.push[1] * reach)}`;
+          slide = `<animateTransform attributeName="transform" type="translate" additive="sum" values="0 0;${m};${m};0 0" ` +
+                  `keyTimes="0;0.35;0.55;1" ${repeat}/>`;
         }
-        const g = `<g${tip ? ' class="hf-active"' : ""}>` +
-          `<path d="${dpath}" fill="none" stroke="${edge}" stroke-width="${w + 3}" stroke-linecap="round">${anim}</path>` +
-          `<path d="${dpath}" fill="none" stroke="${fill}" stroke-width="${w}" stroke-linecap="round">${anim}</path></g>`;
-        (hidden ? parts.behind : parts.front).push(g);
+        const layer = hidden ? L.behind : L.front;
+        if (tip || wristHere) layer.halo.push(`<path class="hf-active" d="${shape.d}" ${HALO}>${anim}</path>`);
+        layer.edge.push(`<path d="${shape.d}" ${EDGE}>${anim}</path>`);
+        layer.fill.push(`<path d="${shape.d}" fill="${COLORS.skin}">${anim}</path>`);
+        if (!hidden) L.front.nails.push(`<g>${nail(t, shape.tan, WIDTH[f][1])}${slide}</g>`);
         if (tip && hidden) {
-          xray.push(`<g class="hf-active hf-xray"><path d="${dpath}" fill="none" stroke="${COLORS.workEdge}" stroke-width="${w + 3}" ` +
-                    `stroke-linecap="round" stroke-dasharray="8 5">${anim}</path>` +
-                    `<path d="${dpath}" fill="none" stroke="${COLORS.work}" stroke-width="${w - 1}" stroke-linecap="round" opacity=".4">${anim}</path></g>`);
+          xray.push(`<g class="hf-active hf-xray"><path d="${shape.d}" fill="${COLORS.work}" fill-opacity=".3" stroke="${COLORS.workEdge}" ` +
+                    `stroke-width="2.5" stroke-dasharray="7 4" stroke-linejoin="round">${anim}</path></g>`);
           const n = faceNormal(tip.at), side = [-tip.push[1], tip.push[0]], lift = side[1] > 0 ? -1 : 1;
           const lx = t[0] + side[0] * 18 * lift, ly = t[1] + side[1] * 18 * lift;
           xray.push(`<text class="hf-where" x="${f1(lx)}" y="${f1(ly + 4)}" text-anchor="middle" font-size="13" font-weight="700" ` +
@@ -247,19 +292,25 @@ const HandFigure = (() => {
                     head(a, b, 10, COLORS.workEdge) + "</g>");
         }
       }
-      let wrap = (s) => s;
+      const palm = `<path d="${PALM}"${flip} fill="url(#${id})"/>` +
+                   `<path d="${CREASE}"${flip} fill="none" stroke="${COLORS.skinEdge}" stroke-width="1.5" stroke-linecap="round" opacity=".45"/>`;
+      let wrap = (x) => x;
       if (wristHere) {
-        const d = p.wrist.push, m = [f1(d[0] * 18), f1(d[1] * 18)];
-        const move3 = animate ? `<animateTransform attributeName="transform" type="translate" values="0 0;${m[0]} ${m[1]};${m[0]} ${m[1]};0 0" ` +
-          `keyTimes="0;0.35;0.55;1" dur="${dur}s" repeatCount="${opts.once ? 1 : "indefinite"}"/>` : "";
-        wrap = (s) => `<g class="hf-active hf-wrist">${s}${move3}</g>`;
+        const d = p.wrist.push, m = `${f1(d[0] * 18)} ${f1(d[1] * 18)}`;
+        const lift = animate ? `<animateTransform attributeName="transform" type="translate" values="0 0;${m};${m};0 0" ` +
+          `keyTimes="0;0.35;0.55;1" ${repeat}/>` : "";
+        wrap = (x) => `<g class="hf-active hf-wrist">${x}${lift}</g>`;
       }
-      behind.push(wrap(parts.behind.join("")));
-      front.push(wrap(parts.front.join("")));
+      const B = L.behind, Fr = L.front;
+      behind.push(wrap(B.halo.join("") + B.edge.join("") + B.fill.join("")));
+      front.push(wrap(Fr.halo.join("") + Fr.edge.join("") + Fr.fill.join("") + palm + Fr.nails.join("")));
     }
+    const defs = `<defs><linearGradient id="${id}" x1="0" x2="1" y1="0" y2="0">` +
+                 `<stop offset="0" stop-color="${COLORS.skin}"/><stop offset=".55" stop-color="${COLORS.skin}"/>` +
+                 `<stop offset="1" stop-color="${COLORS.skinDark}"/></linearGradient></defs>`;
 
     const label = opts.label ? ` aria-label="${String(opts.label).replace(/[<&"]/g, "")}"` : "";
-    return `<svg xmlns="http://www.w3.org/2000/svg" class="hand-figure" viewBox="0 ${CROP} ${W} ${H - CROP}" role="img"${label}>` +
+    return `<svg xmlns="http://www.w3.org/2000/svg" class="hand-figure" viewBox="0 ${CROP} ${W} ${H - CROP}" role="img"${label}>` + defs +
       behind.join("") + cubeSvg(p.turn, p.tips.some((t) => t.hidden)) + front.join("") + layerArrow(p.turn, move.endsWith("2")) + xray.join("") + "</svg>";
   }
 

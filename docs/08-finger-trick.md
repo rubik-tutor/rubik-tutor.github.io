@@ -32,7 +32,7 @@ Bảng trong app ghi cả cách thay thế (`also`), vì nước trước để 
 
 ### Hình bàn tay
 
-Mỗi nước trong app có một hình hai bàn tay cầm khối. Ngón đang làm được tô cam và đẩy theo
+Mỗi nước trong app có một hình hai bàn tay cầm khối. Ngón đang làm có viền cam và đẩy theo
 mũi tên cam. Mũi tên xanh cho biết lớp quay theo chiều nào. Nếu nước có cách thay thế, có nút
 “Khác: …” để đổi hình. Khi luyện theo nhịp, hình đổi theo từng nước và ngón đẩy đúng nhịp.
 Bấm một nước trong chuỗi để xem riêng hình của nước đó.
@@ -51,6 +51,11 @@ Hình không vẽ tay từng cái mà tính ra từ một khối 3D thật (`han
 - Bài học từ test: lúc đầu ngón trỏ làm U được đặt *trên mặt trên*, ở góc phải-trước. Ở đó góc
   khối đi **chéo** (sang trái và về phía người cầm), nên mũi tên chỉ chéo xuống. Ngón trỏ thật
   chạm vào **mặt trước** của hàng trên, nơi lớp đi ngang sang trái. Đó mới là cú búng U.
+- Bàn tay cũng được tính, không phải hình dán. Mỗi ngón rời khớp theo hướng tự nhiên rồi uốn
+  về điểm chạm (một đường cong bậc ba), thon dần về đầu ngón, có móng ở những ngón nhìn thấy.
+  Đường viền vẽ trước, phần da vẽ sau phủ lên, nên lòng bàn tay và các ngón liền một khối. Bản
+  đầu dùng các ống thẳng đều nhau gắn vào một khối tròn, trông như găng tay: đúng về vật lý
+  nhưng người xem thấy giả. Hình dạy học cũng phải dễ nhìn.
 - Ngón ở mặt sau hoặc mặt dưới bị khối che. Khi ngón đang làm nằm ở đó, khối chuyển sang trong
   suốt, các cạnh khuất vẽ nét đứt, và ngón có nhãn “mặt sau” hoặc “mặt dưới”.
 
