@@ -148,12 +148,13 @@
     </div>
     </div>
 
-    <!-- Every other puzzle: the same four tabs as the 3x3 -->
+    <!-- Every other puzzle: the same tabs as the 3x3 -->
     <div id="panelTwisty" hidden>
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="solve" aria-selected="true">Giải</button>
       <button role="tab" data-tab="hint">Gợi&nbsp;ý</button>
       <button role="tab" data-tab="edit">Nhập khối</button>
+      <button role="tab" data-tab="algs">Công thức</button>
       <button role="tab" data-tab="learn">Bài học</button>
     </nav>
 
@@ -193,6 +194,13 @@
       <div id="twistyEditOut" class="out"></div>
     </div>
 
+    <div class="tab" data-pane="algs" hidden>
+      <div class="segmented stages" id="twistyAlgStages" role="group" aria-label="Bước giải"></div>
+      <p class="lead" id="twistyAlgLead"></p>
+      <div class="segmented" id="twistyAlgSets" role="group" aria-label="Bộ công thức"></div>
+      <div class="cards" id="twistyAlgCards"></div>
+    </div>
+
     <div class="tab lesson" data-pane="learn" hidden>
       <h2 id="twistyName"></h2>
       <p class="lead" id="twistyIntro"></p>
@@ -213,6 +221,7 @@
 <script src="static/puzzles.js"></script>
 <script src="static/twisty_renderer.js"></script>
 <script src="static/twisty_solver.js"></script>
+<script src="static/twisty_algs.js"></script>
 <script src="static/app_logic.js"></script>
 <script src="static/fingertricks.js"></script>
 <script src="static/hand_figure.js"></script>

@@ -298,3 +298,40 @@ hai. Phương pháp thứ hai làm thế này:
 Trên 8 bản xáo, số lần "/" trung bình giảm từ 12,5 xuống 11,5, đổi lại thời gian tìm khoảng 1,4
 giây thay vì 0,5 giây. Đây là cùng ý tưởng đánh đổi giữa thời gian và độ dài như thuật toán hai
 pha của 3x3.
+
+## 13. Thư viện công thức cho mọi khối
+
+Tab **Công thức** của mỗi khối đi theo các bước của cách giải người mới, như CFOP của 3x3
+(dữ liệu: `src/rubik/web/twisty_algs.js`):
+
+| Khối | Các bước | Số ca | Nguồn công thức |
+|---|---|---|---|
+| 2x2x2 | lớp đầu · OLL · PLL | 5 + 7 + 2 | công thức quen thuộc (OLL = OLL góc của 3x3) |
+| 4x4x4 | ghép cạnh · parity | 1 + 2 | parity chỉ dùng lớp trong (2R, 2L, 2U) và nửa vòng mặt ngoài |
+| Pyraminx | 3 cạnh cuối | 5 | **máy tìm** (BFS) |
+| Skewb | góc · tâm | 2 + 16 | **máy tìm** (BFS) |
+| Megaminx | định hướng cạnh · hoán vị cạnh · hoán vị góc · định hướng góc | 2 + 2 + 2 + 2 | Sune, đổi vòng 3 góc, (R' DR' R DR)×2 |
+| Square-1 | lớp giữa · hoán vị · parity | 1 + 3 + 2 | bộ giải hai pha (mục 9) tìm từ trạng thái dựng sẵn |
+| Mirror | Cross · F2L · OLL · PLL | như 3x3 | cùng cơ chế, nên dùng chung thư viện 3x3 |
+
+**Hình của ca không vẽ tay**: lấy khối đã giải, áp *nghịch đảo* của công thức, rồi chiếu
+trực giao từ một hướng nhìn (`TwistyAlgs.svg`: mỗi ô quay mặt về phía người xem thành một đa
+giác, vẽ từ xa đến gần). Hình và công thức vì vậy không thể lệch nhau.
+
+**Đếm ca bằng máy.** Với Pyraminx: sau mặt đáy, 3 cạnh cuối có 3 hoán vị chẵn × 4 cách lật
+chẵn = 12 trạng thái, trừ trạng thái đã giải còn 11. BFS từ khối đã giải cho công thức ngắn
+nhất của từng trạng thái; gom các trạng thái chỉ khác nhau bởi một lần xoay *cả khối* quanh
+đỉnh trên còn đúng 5 ca. Điều thú vị: hai ca "xoay vòng" quen thuộc (`R U R' U R U R'`) đối
+xứng — xoay khối thế nào cũng y nguyên — nên mỗi ca chỉ là 1 trạng thái, còn ba ca kia mỗi
+ca là 3: 1 + 1 + 3 + 3 + 3 = 11. Skewb: mặt đầu xong thì 4 góc dưới không bao giờ đổi chỗ, chỉ
+xoay (2 ca); khi mọi góc đúng, 5 tâm còn 59 hoán vị chẵn, gom theo phép xoay quanh trục
+trên–dưới còn 16 ca (3 tâm xoay vòng, hai cặp đổi chỗ, 5 tâm xoay vòng).
+
+**Kiểm chứng bằng màu** (`tests/test_twisty_algs.py`): công thức có thể chép sai, nên mỗi
+bộ ghi rõ phần phải giữ nguyên (`keep`), mỗi ca ghi số viên bị đổi (`changes`), và test so
+màu ở từng vị trí trên mô hình hình học — như mắt nhìn khối thật: trên 4x4 hai tâm cùng màu
+đổi chỗ cho nhau thì không ai thấy. Nhờ vậy test bắt được một công thức OLL parity nhớ sai
+(nó đổi luôn hai góc) và chỉ ra rằng `r2 U2 r2 Uw2 r2 Uw2` để lại một U2 ở lớp trên. Test
+còn kiểm tra: số ô màu mặt trên nhìn lên của mỗi ca OLL 2x2 đúng như tên (1: Sune, 0: H/Pi,
+2: U/T/L), các ca trong một bộ khác nhau kể cả sau một nước U, và với các bộ máy tìm thì đủ
+(Pyraminx 11 trạng thái, tâm Skewb 59 trạng thái).

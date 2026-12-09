@@ -52,8 +52,9 @@ Skewb, Square-1** (hoặc mở thẳng bằng `#222`, `#444`, `#pyraminx`, `#mir
 `#skewb`, `#sq1`). Mọi loại đều xoay 3D, xáo trộn, hoàn tác, dùng chung skin và cảm giác nam
 châm, và có các tab giống 3x3: **Giải** (chọn phương pháp — ví dụ 2x2: ngắn nhất hoặc từng lớp;
 Mirror: CFOP / hai pha / ngắn nhất như 3x3; Megaminx: lớp cuối 2 hay 4 bước — kèm nút "tua ngược"), **Gợi ý**, **Nhập khối** (gõ công
-thức xáo trộn; Square-1 viết `(1,0)/(3,-3)/`) và **Bài học** (cấu tạo, số trạng thái, cách giải,
-ký hiệu). Bộ giải và gợi ý: 3x3x3 (đầy đủ, kèm thư viện công thức); 2x2x2, Pyraminx, Skewb
+thức xáo trộn; Square-1 viết `(1,0)/(3,-3)/`), **Công thức** (các bước của cách giải người mới, mỗi
+ca có hình, "Đặt ca này" và "Thực hiện"; Mirror dùng chung thư viện CFOP của 3x3) và **Bài học** (cấu
+tạo, số trạng thái, cách giải, ký hiệu). Bộ giải và gợi ý: 3x3x3 (đầy đủ, kèm thư viện công thức); 2x2x2, Pyraminx, Skewb
 (lời giải ngắn nhất), Mirror (đọc như 3x3 với "màu ảo", giải bằng hai pha), Square-1 (hai pha: hình dạng
 rồi màu), Megaminx và 4x4x4 (từng lớp, lớp cuối bằng commutator máy tự tìm; 4x4 có thêm tâm theo màu
 và parity). Mô hình chung: xem [Bài 6](docs/06-cac-loai-khoi.md);

@@ -574,65 +574,125 @@
 
   // -- tab: algorithm library ---------------------------------------------------------------
   /*
-   * CFOP in order: a row of the four stages (Cross, F2L, OLL, PLL), then the sets of
-   * that stage (e.g. OLL: two-look edges, two-look corners, all 57). Cases that look
-   * alike come under one heading. Each set says how to draw its cases (`view`).
+   * One library view for every puzzle: a row of stages (the 3x3: Cross, F2L, OLL, PLL),
+   * the sets of the chosen stage, then the cases, those that look alike under one
+   * heading. `ui` names the elements of one panel; a case is {name, alg, hint, group}
+   * plus `picture()` (an SVG string), `setUp()` ("Đặt ca này") and `run()` ("Thực hiện").
    */
-  const STAGES = [["C", "Cross"], ["F", "F2L"], ["O", "OLL"], ["P", "PLL"]];
+  function showLibrary(ui, stages) {
+    const press = (row, button) => [...row.children].forEach((b) => b.setAttribute("aria-pressed", b === button));
+    const showSet = (set, button) => {
+      press($(ui.sets), button);
+      const cards = [];
+      let heading = null;
+      for (const c of set.cases) {
+        if (c.group && c.group !== heading) cards.push(el("h3", "alg-group", heading = c.group));
+        cards.push(card(c));
+      }
+      $(ui.cards).replaceChildren(...cards);
+    };
+    const showStage = (stage, button) => {
+      press($(ui.stages), button);
+      $(ui.lead).textContent = stage.lead;
+      $(ui.sets).replaceChildren(...stage.sets.map((set) => {
+        const b = el("button", "", `${set.name} (${set.cases.length})`);
+        b.onclick = () => showSet(set, b);
+        return b;
+      }));
+      $(ui.sets).hidden = stage.sets.length < 2;
+      showSet(stage.sets[0], $(ui.sets).firstChild);
+    };
+    $(ui.stages).replaceChildren(...stages.map((stage) => {
+      const b = el("button", "", stage.title);
+      b.onclick = () => showStage(stage, b);
+      return b;
+    }));
+    showStage(stages[0], $(ui.stages).firstChild);
+  }
+  function card(c) {
+    const box = el("div", "card");
+    box.insertAdjacentHTML("afterbegin", c.picture());
+    box.append(el("div", "name", c.name), el("div", "alg", c.text || c.alg), el("div", "hint", c.hint));
+    const actions = el("div", "actions");
+    const tryIt = el("button", "", "Đặt ca này");
+    tryIt.onclick = c.setUp;
+    const run = el("button", "primary", "Thực hiện");
+    run.onclick = c.run;
+    actions.append(tryIt, run);
+    box.appendChild(actions);
+    return box;
+  }
+
+  /*
+   * The 3x3: CFOP in order. Each set says how to draw its cases (`view`): the last layer
+   * from above, an F2L pair from the front-right corner, a cross edge on the whole net.
+   */
+  const STAGES3 = [["C", "Cross"], ["F", "F2L"], ["O", "OLL"], ["P", "PLL"]];
   const STAGE_LEADS = {
     C: "Cross: bốn cạnh trắng ở đáy. Thường làm bằng trực giác; đây là cách đưa từng cạnh về chỗ mà không phá các cạnh đã xong.",
     F: "F2L: ghép góc và cạnh thành cặp rồi đưa vào khe trước-phải. 41 ca, phần tầng trên không liên quan được tô xám.",
     O: "OLL: làm cho mặt trên vàng hết. Người mới học 2 bước (10 công thức), sau đó học đủ 57 ca để làm một lần.",
     P: "PLL: đưa các mảnh tầng trên về đúng chỗ. Người mới học 2 bước (6 công thức), sau đó đủ 21 ca.",
   };
-  const VIEWS = { top: (c) => topViewSVG(c.picture, COLORS, 96), pair: (c) => pairViewSVG(c.picture, COLORS, 96),
-                  net: (c) => netViewSVG(c.picture, COLORS, 96) };
+  const VIEWS = { top: (p) => topViewSVG(p, COLORS, 96), pair: (p) => pairViewSVG(p, COLORS, 96), net: (p) => netViewSVG(p, COLORS, 96) };
+  let library3 = null;      // the 3x3's sets, from the engine (also shown on the Mirror cube)
   async function buildAlgorithms() {
-    const data = await call("algorithms");
-    const press = (row, button) => [...row.children].forEach((b) => b.setAttribute("aria-pressed", b === button));
-    const showSet = (group, button) => {
-      press($("algSets"), button);
-      const cards = [];
-      let heading = null;
-      for (const c of group.cases) {
-        if (c.group && c.group !== heading) cards.push(el("h3", "alg-group", heading = c.group));
-        cards.push(card(c, group.view));
-      }
-      $("algCards").replaceChildren(...cards);
-    };
-    const showStage = (stage, button) => {
-      press($("algStages"), button);
-      $("algLead").textContent = STAGE_LEADS[stage];
-      const sets = data.sets.filter((g) => g.stage === stage);
-      $("algSets").replaceChildren(...sets.map((g) => {
-        const b = el("button", "", `${g.name} (${g.cases.length})`);
-        b.onclick = () => showSet(g, b);
-        return b;
-      }));
-      $("algSets").hidden = sets.length < 2;
-      showSet(sets[0], $("algSets").firstChild);
-    };
-    for (const [stage, title] of STAGES) {
-      const count = data.sets.filter((g) => g.stage === stage).length;
-      if (!count) continue;
-      const b = el("button", "", title);
-      b.onclick = () => showStage(stage, b);
-      $("algStages").appendChild(b);
-    }
-    showStage("C", $("algStages").firstChild);
+    library3 = (await call("algorithms")).sets;
+    showLibrary({ stages: "algStages", lead: "algLead", sets: "algSets", cards: "algCards" },
+      STAGES3.map(([letter, title]) => ({
+        title, lead: STAGE_LEADS[letter],
+        sets: library3.filter((g) => g.stage === letter).map((g) => ({
+          name: g.name,
+          cases: g.cases.map((c) => ({ ...c, picture: () => VIEWS[g.view](c.picture),
+                                       setUp: () => { setState(c.facelets); playback = null; },
+                                       run: () => c.moves.forEach((m) => perform(m)) })),
+        })),
+      })));
   }
-  function card(c, view = "top") {
-    const box = el("div", "card");
-    box.insertAdjacentHTML("afterbegin", VIEWS[view](c));
-    box.append(el("div", "name", c.name), el("div", "alg", c.alg), el("div", "hint", c.hint));
-    const actions = el("div", "actions");
-    const tryIt = el("button", "", "Đặt ca này");
-    tryIt.onclick = () => { setState(c.facelets); playback = null; };
-    const run = el("button", "primary", "Thực hiện");
-    run.onclick = () => c.moves.forEach((m) => perform(m));
-    actions.append(tryIt, run);
-    box.appendChild(actions);
-    return box;
+
+  /*
+   * Every other puzzle: its library (twisty_algs.js). A picture is a scratch copy of the
+   * puzzle put in the case — solved, then the inverse of the algorithm — and drawn by
+   * TwistyAlgs.svg. "Đặt ca này" does the same on the puzzle in hand; rewinding it
+   * afterwards plays the algorithm.
+   */
+  const scratch = new Map();
+  function twistyLibrary() {
+    const lib = TwistyAlgs.of(puzzle.id);
+    const button = document.querySelector('#panelTwisty .tabs [data-tab="algs"]');
+    button.hidden = !lib || (lib.fromCube3 && !library3);
+    if (button.hidden) return;
+    if (!scratch.has(puzzle.id)) scratch.set(puzzle.id, puzzle.build());
+    const id = puzzle.id, copy = scratch.get(id), colors = { ...COLORS, ...Puzzles.EXTRA_COLORS };
+    const textOf = (alg) => (puzzle.text ? puzzle.text(TwistyAlgs.tokens(alg)) : alg);
+    const make = (c, set = {}) => ({
+      ...c, text: textOf(c.alg),
+      picture: () => TwistyAlgs.svg(TwistyAlgs.setCase(copy, c.alg), colors, 96, lib.view, set.show),
+      setUp: () => twistySetCase(id, c.alg),
+      run: () => TwistyAlgs.tokens(c.alg).forEach((t) => perform(t)),
+    });
+    const stages = lib.fromCube3
+      ? STAGES3.map(([letter, title]) => ({
+          title, lead: STAGE_LEADS[letter] + " Trên Mirror cube: cùng công thức, nhận diện bằng độ dày thay vì màu.",
+          sets: library3.filter((g) => g.stage === letter).map((g) => ({ name: g.name, cases: g.cases.map((c) => make(c)) })),
+        }))
+      : lib.stages.map((st) => ({ ...st, sets: st.sets.map((set) => ({ name: set.name, cases: set.cases.map((c) => make(c, set)) })) }));
+    showLibrary({ stages: "twistyAlgStages", lead: "twistyAlgLead", sets: "twistyAlgSets", cards: "twistyAlgCards" }, stages);
+  }
+  function twistySetCase(id, alg) {
+    queue = queue.then(() => {
+      if (puzzle.id !== id) return;
+      const m = model(), moves = TwistyAlgs.inverse(m, alg);
+      m.reset();
+      moves.forEach((t) => m.apply(t));
+      trails.set(id, [...moves]);
+      history.clear();
+      clearSolution();
+      $("twistyHintOut").replaceChildren();
+      $("twistyOut").replaceChildren();
+      twisty.refresh();
+      cubeChanged();
+    });
   }
 
   // -- tab: finger tricks ---------------------------------------------------------------------
@@ -1383,6 +1443,7 @@
     $("twistyScrambleText").value = "";
     for (const id of ["twistyOut", "twistyHintOut", "twistyEditOut"]) $(id).replaceChildren();
     clearSolution();
+    twistyLibrary();
     const solvable = TwistySolver.canSolve(puzzle.id);
     $("twistySolve").hidden = $("twistyHint").hidden = !solvable;
     $("twistyNote").textContent = solvable
