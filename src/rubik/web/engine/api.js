@@ -12,6 +12,7 @@ import { CORNER_FACELETS, CubieCube, EDGE_FACELETS, InvalidCube } from "./cubie.
 import { invert, parse, randomScramble } from "./notation.js";
 import { BEST_FIRST_BUDGET, BEST_FIRST_DEPTH, bestFirstMoves, cfopStage, hint as tutorHint, shortestSolution } from "./tutor.js";
 import { prepareTables, solve as twoPhase } from "./twophase.js";
+import { solve as supercube } from "./supercube.js";
 import { solvePair, solveCross, SLOTS } from "./cfop.js";
 
 export const MAX_SCRAMBLE_CHARS = 600;
@@ -112,6 +113,30 @@ export function solve(payload) {
     steps = solution.steps.map((s) => step(s.stage, s.title, s.moves, s.explanation, s.caseView));
     moves = solution.steps.flatMap((s) => s.moves);
     summary = byStage(solution.steps);
+  } else if (method === "twophase" && payload.centres !== undefined) {
+    // A Mirror cube (JS only, no Python twin): the centres' spins are part of the search.
+    const spins = payload.centres;
+    if (!Array.isArray(spins) || spins.length !== 6 || spins.some((q) => !Number.isInteger(q) || q < 0 || q > 3)) {
+      throw new ApiError("centres: cần 6 số 0..3 (số ¼ vòng của tâm U R F D L B)");
+    }
+    let result;
+    try {
+      result = supercube(cubie, spins, { timeout: 3.0 });
+    } catch (e) {
+      if (!/parity/.test(e.message)) throw e;
+      throw new ApiError("hướng các tâm không khớp với khối (lệch chẵn lẻ)");
+    }
+    steps = [
+      step("Pha 1", "Pha 1 — vào nhóm con G1, tâm bên lệch chẵn", result.phase1,
+           "Dùng cả 18 nước để đạt G1 (không góc nào bị xoay, không cạnh nào bị lật, 4 cạnh lớp giữa " +
+           "nằm ở lớp giữa) và thêm: mỗi tâm bên R, F, L, B lệch 0 hoặc nửa vòng — vì trong G1 chúng " +
+           "chỉ còn quay nửa vòng (R2...), một tâm lệch ¼ vòng sẽ không bao giờ sửa được nữa."),
+      step("Pha 2", "Pha 2 — giải trong G1, cả hướng tâm", result.phase2,
+           "Chỉ dùng U, D, R2, L2, F2, B2. Máy tìm cùng lúc lời giải cho 54 ô và hướng 6 tâm, " +
+           "nên không cần thêm công thức xoay tâm ở cuối."),
+    ];
+    moves = result.moves;
+    summary = { "Pha 1": result.phase1.length, "Pha 2": result.phase2.length };
   } else if (method === "twophase") {
     const result = twoPhase(cubie, { timeout: 3.0 });
     steps = [

@@ -370,3 +370,12 @@ def test_history_undoes_with_the_puzzle_s_own_inverse():
 ])
 def test_scramble_text_becomes_tokens(text, tokens):
     assert js(f"return L.scrambleTokens({json.dumps(text)});") == tokens
+
+
+def test_every_id_in_the_page_is_unique():
+    # getElementById returns the first of two equal ids: the lesson's "Cách giải"
+    # paragraph shared its id with the method <select>, so its text went into the
+    # select (and was wiped when the options were filled) and never showed.
+    page = resources.files("rubik.web.app").joinpath("index.html").read_text(encoding="utf-8")
+    ids = re.findall(r'\bid="([^"]+)"', page)
+    assert sorted({i for i in ids if ids.count(i) > 1}) == []

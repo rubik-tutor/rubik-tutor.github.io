@@ -317,7 +317,7 @@ const Puzzles = (() => {
       notation: ["U L R B: xoay lớp lớn quanh đỉnh Trên, Trái, Phải, Sau ⅓ vòng, chiều kim đồng hồ khi nhìn vào " +
                  "đỉnh đó. u l r b: chỉ xoay chóp."] },
     { id: "mirror", label: "Mirror", name: "Mirror cube", build: mirror,
-      solver: "Máy coi Mirror như khối 3x3 (mỗi viên mang “màu ảo” của chỗ nó) và giải bằng phương pháp bạn chọn — như ở tab 3x3 — rồi xoay các tâm về đúng hướng.",
+      solver: "Máy coi Mirror như khối 3x3 (mỗi viên mang “màu ảo” của chỗ nó) và giải bằng phương pháp bạn chọn — như ở tab 3x3. Hai pha Kociemba tìm cùng lúc lời giải cho các ô và hướng 6 tâm (~24 nước); CFOP và IDA* giải xong các ô rồi mới xoay tâm về đúng hướng.",
       pad: faceTurns(["U", "R", "F", "D", "L", "B"]), more: prime(["M", "E", "S", "x", "y", "z"]), keys: "URFDLBMESXYZ",
       scramble: (p, rand) => randomMoves(p, ["U", "R", "F", "D", "L", "B"], 20, rand),
       intro: "Cơ chế y hệt 3x3, nhưng mọi viên cùng một màu, và mỗi lớp dày mỏng khác nhau. Xáo lên, khối biến " +
@@ -328,8 +328,9 @@ const Puzzles = (() => {
               "Trong mô hình, “tâm” của mỗi viên là vị trí của nó trong cơ chế 3x3, không phải giữa khối hộp của nó — " +
               "vì vậy cùng một bộ nước xoay với 3x3."],
       method: "Giải như 3x3 (ví dụ CFOP), nhận ra từng viên bằng độ dày của nó. Mặt nào phẳng hoàn toàn là mặt đã xong. " +
-              "Nút “Giải” làm đúng như vậy: gán cho mỗi viên màu của ô nhà nó trên 3x3, dùng bộ giải hai pha của 3x3, " +
-              "rồi xoay các tâm về đúng hướng bằng các công thức chỉ đụng tới tâm.",
+              "Nút “Giải” làm đúng như vậy: gán cho mỗi viên màu của ô nhà nó trên 3x3, rồi dùng bộ giải hai pha " +
+              "có tính hướng của 6 tâm. Với CFOP, máy giải xong các ô rồi xoay tâm về đúng hướng bằng các công thức " +
+              "chỉ đụng tới tâm.",
       notation: [CUBE_NOTE, "M E S: lớp giữa (theo chiều L, D, F)."] },
     { id: "megaminx", label: "Megaminx", name: "Megaminx", build: megaminx,
       solver: "Máy giải như người: từng lớp từ dưới lên, mỗi lần một viên; lớp cuối bằng commutator máy tự tìm, chia 2 bước (cạnh, góc) hoặc 4 bước (định hướng, hoán vị). Mất vài giây.",

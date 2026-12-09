@@ -146,6 +146,53 @@ Test kiểm tra từng công thức trên mô hình (chỉ tâm đổi, đúng �
 cả sau `x M y'`, `E S2 R`) bằng bộ giải hai pha của Python, thêm bước xoay tâm, áp lên Mirror
 và kiểm tra `isSolved()` theo nghĩa chặt.
 
+### Hai pha có tính hướng tâm (`engine/supercube.js`)
+
+Cách "giải 54 ô trước, xoay tâm sau" tốn kém: hai pha cho khoảng 20 nước, rồi bước xoay tâm
+thêm trung bình 53 nước, tổng khoảng 73. Lý do là có rất nhiều lời giải dài ngang nhau cho 54 ô,
+mỗi lời giải để tâm ở một hướng khác. Máy chọn đại một lời giải rồi mới tính tới tâm. Cách sửa
+là cho Kociemba biết **độ xoay của 6 tâm** ngay từ đầu, như bộ giải supercube:
+
+- **Pha 2** dùng U, D, R2, L2, F2, B2, nên tâm U, D xoay 0..3, còn bốn tâm bên chỉ 0 hoặc nửa
+  vòng: 4·4·2⁴ = 256 trạng thái tâm, thêm vào ba toạ độ cũ (góc, cạnh U/D, cạnh lớp giữa).
+- **Pha 1** vì vậy phải đạt G1 *và* đưa khối vào phần G1 mà pha 2 còn giải được:
+  1. bốn tâm bên lệch chẵn (0 hoặc ½ vòng). Một tâm lệch ¼ vòng sẽ không bao giờ sửa được bằng R2;
+  2. **số tâm bên lệch ½ vòng phải cùng tính chẵn lẻ với hoán vị 4 cạnh lớp giữa.** R2 vừa đổi
+     chỗ FR với BR, vừa xoay tâm R nửa vòng, nên trong G1 hai tính chẵn lẻ này luôn đổi cùng
+     nhau. Bản đầu thiếu điều kiện này: pha 1 dừng ở những trạng thái mà pha 2 không bao giờ
+     giải được, và máy treo. Đếm bằng BFS xác nhận đây là ràng buộc duy nhất còn thiếu: trong G1,
+     (góc × cạnh lớp giữa × tâm) chỉ tới được đúng ¼ số trạng thái, ứng với hai điều kiện chẵn lẻ
+     (điều kiện còn lại là tổng độ xoay của U và D cùng tính chẵn lẻ với hoán vị góc).
+
+  Muốn kiểm tra điều kiện 2, pha 1 phải theo dõi **thứ tự** 4 cạnh lớp giữa (toạ độ
+  `slice_sorted`, 11880 giá trị) thay vì chỉ "nằm ở đâu", và độ xoay của 4 tâm bên (256).
+
+**Heuristic.** Mỗi lần làm nhanh hơn đều nhờ đo trên một trường hợp chậm:
+
+| Trường hợp (khối đã giải, chỉ tâm lệch) | Thiếu bảng nào | Thời gian |
+|---|---|---|
+| tâm U lệch ½ vòng | pha 2 chỉ có bảng góc × tâm U/D (16) | 18 giây |
+| … | thêm góc × 256 tâm, cạnh × 256 tâm (mỗi bảng 10 triệu ô, khoảng 2 giây để dựng) | 1,5 giây |
+| tâm L và B lệch ¼ vòng | pha 1 chỉ có "mỗi tâm lẻ cần ít nhất 1 nước" | hơn 30 giây |
+| … | thêm xoắn góc × tâm lẻ, lật cạnh × tâm lẻ (2187 × 16, 2048 × 16) | 1 giây |
+
+Thêm nữa, pha 2 không bao giờ tìm sâu quá **14 nước**: nếu một đường pha 1 cần pha 2 dài, máy
+bỏ qua và thử đường khác. Đã so 13, 14, 16, 18: 14 tốt nhất, từ 18 trở lên chậm hẳn.
+
+**Kết quả.** Với 25 lần xáo ngẫu nhiên, lời giải trung bình **24,2 nước** (dài nhất 25), so với
+khoảng 73 nước trước đây. Khi khối đã giải nhưng tâm lệch, lời giải dài 18–26 nước và tìm
+xong trong vài giây. Chỉ có một trường hợp cách cũ vẫn ngắn hơn: các ô đã xong và chỉ **một**
+tâm lệch ½ vòng (công thức 12 nước, máy tìm ra khoảng 19). App vì vậy so cả hai cách khi các ô đã
+xong và giữ cách ngắn hơn. Chỉ cần một tâm lệch ¼ vòng, cách cũ đã cần 24–36 nước.
+
+Chỉ phương pháp "Hai pha" dùng bộ giải này. CFOP là cách người giải, nên vẫn giữ bước "xoay tâm
+về đúng hướng" ở cuối; "Ngắn nhất (IDA*)" cũng vậy, vì nó chỉ tối ưu cho 54 ô. Bộ giải này chỉ
+có bản JavaScript, vì Mirror chỉ có trong ứng dụng web. `tests/test_supercube.py` kiểm tra:
+lời giải đưa cả 54 ô lẫn 6 tâm về đúng chỗ; các trường hợp từng chậm nay chạy nhanh; trạng
+thái tâm sai chẵn lẻ bị từ chối; và cả đường đi của app. Đường đi này gồm: đọc Mirror thành
+khối 3x3 cùng độ xoay tâm trong hệ quy chiếu của tâm, giải, dịch lời giải về cách đang cầm
+khối, rồi kiểm tra khối đã giải theo nghĩa chặt và không còn tâm nào phải xoay.
+
 ## 9. Square-1 — khi chính các ô cũng thay đổi
 
 Mô hình viên ở mục 1 cần các ô đứng yên, nhưng Square-1 đổi hình nên ô của nó cũng thay đổi.
@@ -262,7 +309,7 @@ app nhớ lựa chọn của từng khối.
 | 2x2x2 | ngắn nhất · **từng lớp**: lớp đầu, rồi định hướng 4 góc (OLL), rồi hoán vị (PLL) |
 | Pyraminx | ngắn nhất · **từng lớp**: lớp đáy, lớp trên bằng công thức, chóp sau cùng |
 | Skewb | ngắn nhất · **người mới**: một mặt từng viên, rồi phần còn lại |
-| Mirror | đúng bốn phương pháp của 3x3: CFOP 4LLL, CFOP đủ PLL, hai pha, ngắn nhất |
+| Mirror | đúng bốn phương pháp của 3x3: CFOP 4LLL, CFOP đủ PLL, hai pha (tính cả hướng tâm), ngắn nhất |
 | Square-1 | hai pha nhanh · hai pha **ít lần "/" hơn** |
 | Megaminx | lớp cuối 2 bước · lớp cuối **4 bước** (định hướng cạnh, hoán vị cạnh, định hướng góc, hoán vị góc) |
 | 4x4x4 | lớp cuối 2 bước · lớp cuối **3 bước** (định hướng góc, hoán vị góc + parity, cạnh) |

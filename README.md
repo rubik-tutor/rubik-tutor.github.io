@@ -55,7 +55,7 @@ Mirror: CFOP / hai pha / ngắn nhất như 3x3; Megaminx: lớp cuối 2 hay 4 
 thức xáo trộn; Square-1 viết `(1,0)/(3,-3)/`), **Công thức** (các bước của cách giải người mới, mỗi
 ca có hình, "Đặt ca này" và "Thực hiện"; Mirror dùng chung thư viện CFOP của 3x3) và **Bài học** (cấu
 tạo, số trạng thái, cách giải, ký hiệu). Bộ giải và gợi ý: 3x3x3 (đầy đủ, kèm thư viện công thức); 2x2x2, Pyraminx, Skewb
-(lời giải ngắn nhất), Mirror (đọc như 3x3 với "màu ảo", giải bằng hai pha), Square-1 (hai pha: hình dạng
+(lời giải ngắn nhất), Mirror (đọc như 3x3 với "màu ảo", giải bằng hai pha có tính hướng tâm, khoảng 24 nước), Square-1 (hai pha: hình dạng
 rồi màu), Megaminx và 4x4x4 (từng lớp, lớp cuối bằng commutator máy tự tìm; 4x4 có thêm tâm theo màu
 và parity). Mô hình chung: xem [Bài 6](docs/06-cac-loai-khoi.md);
 bộ giải: [Bài 7](docs/07-bo-giai-moi-khoi.md).
