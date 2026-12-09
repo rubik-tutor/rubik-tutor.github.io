@@ -55,6 +55,28 @@ def test_net_layout_matches_the_terminal_net():
         assert line[2 * c["x"]] == cube.facelets[c["index"]]
 
 
+def test_pair_view_shows_the_three_faces_around_the_front_right_corner():
+    # An F2L picture: U, F and R seen from the front-right, 27 stickers.
+    cube = Cube().apply("R U R'")
+    colors = {c: f"#{i}{i}{i}" for i, c in enumerate("URFDLB")}
+    svg = js(f"return L.pairViewSVG({json.dumps(cube.facelets)}, {json.dumps(colors)});")
+    assert svg.startswith("<svg") and svg.count("<polygon") == 27
+    letters = ["URFDLB"[int(i)] for i in re.findall(r'fill="#(\d)\d\d"', svg)]
+    assert letters == list(cube.facelets[0:9] + cube.facelets[18:27] + cube.facelets[9:18])  # U, F, R
+    # Grey ("." = not part of the step) stays grey.
+    grey = js("return L.pairViewSVG('.'.repeat(54), {});")
+    assert grey.count('fill="#888"') == 27
+
+
+def test_net_view_draws_every_sticker_where_the_editor_net_puts_it():
+    cube = Cube().apply("F")
+    colors = {c: f"#{i}{i}{i}" for i, c in enumerate("URFDLB")}
+    svg = js(f"return L.netViewSVG({json.dumps(cube.facelets)}, {json.dumps(colors)});")
+    assert svg.count("<rect") == 54
+    letters = ["URFDLB"[int(i)] for i in re.findall(r'fill="#(\d)\d\d"', svg)]
+    assert letters == list(cube.facelets)
+
+
 def test_colour_counts_and_face_of_colour():
     f = Cube().apply("x").facelets
     out = js(f"return [L.colorCounts({json.dumps(f)}), L.faceOfColor({json.dumps(f)}, 'U')];")

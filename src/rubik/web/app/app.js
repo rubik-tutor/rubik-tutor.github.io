@@ -573,23 +573,57 @@
   }
 
   // -- tab: algorithm library ---------------------------------------------------------------
+  /*
+   * CFOP in order: a row of the four stages (Cross, F2L, OLL, PLL), then the sets of
+   * that stage (e.g. OLL: two-look edges, two-look corners, all 57). Cases that look
+   * alike come under one heading. Each set says how to draw its cases (`view`).
+   */
+  const STAGES = [["C", "Cross"], ["F", "F2L"], ["O", "OLL"], ["P", "PLL"]];
+  const STAGE_LEADS = {
+    C: "Cross: bốn cạnh trắng ở đáy. Thường làm bằng trực giác; đây là cách đưa từng cạnh về chỗ mà không phá các cạnh đã xong.",
+    F: "F2L: ghép góc và cạnh thành cặp rồi đưa vào khe trước-phải. 41 ca, phần tầng trên không liên quan được tô xám.",
+    O: "OLL: làm cho mặt trên vàng hết. Người mới học 2 bước (10 công thức), sau đó học đủ 57 ca để làm một lần.",
+    P: "PLL: đưa các mảnh tầng trên về đúng chỗ. Người mới học 2 bước (6 công thức), sau đó đủ 21 ca.",
+  };
+  const VIEWS = { top: (c) => topViewSVG(c.picture, COLORS, 96), pair: (c) => pairViewSVG(c.picture, COLORS, 96),
+                  net: (c) => netViewSVG(c.picture, COLORS, 96) };
   async function buildAlgorithms() {
     const data = await call("algorithms");
-    const sets = $("algSets");
-    const show = (group, button) => {
-      [...sets.children].forEach((b) => b.setAttribute("aria-pressed", b === button));
-      $("algCards").replaceChildren(...group.cases.map(card));
+    const press = (row, button) => [...row.children].forEach((b) => b.setAttribute("aria-pressed", b === button));
+    const showSet = (group, button) => {
+      press($("algSets"), button);
+      const cards = [];
+      let heading = null;
+      for (const c of group.cases) {
+        if (c.group && c.group !== heading) cards.push(el("h3", "alg-group", heading = c.group));
+        cards.push(card(c, group.view));
+      }
+      $("algCards").replaceChildren(...cards);
     };
-    data.sets.forEach((group, i) => {
-      const b = el("button", "", `${group.name} (${group.cases.length})`);
-      b.onclick = () => show(group, b);
-      sets.appendChild(b);
-      if (i === 0) show(group, b);
-    });
+    const showStage = (stage, button) => {
+      press($("algStages"), button);
+      $("algLead").textContent = STAGE_LEADS[stage];
+      const sets = data.sets.filter((g) => g.stage === stage);
+      $("algSets").replaceChildren(...sets.map((g) => {
+        const b = el("button", "", `${g.name} (${g.cases.length})`);
+        b.onclick = () => showSet(g, b);
+        return b;
+      }));
+      $("algSets").hidden = sets.length < 2;
+      showSet(sets[0], $("algSets").firstChild);
+    };
+    for (const [stage, title] of STAGES) {
+      const count = data.sets.filter((g) => g.stage === stage).length;
+      if (!count) continue;
+      const b = el("button", "", title);
+      b.onclick = () => showStage(stage, b);
+      $("algStages").appendChild(b);
+    }
+    showStage("C", $("algStages").firstChild);
   }
-  function card(c) {
+  function card(c, view = "top") {
     const box = el("div", "card");
-    box.insertAdjacentHTML("afterbegin", topViewSVG(c.facelets, COLORS, 96));
+    box.insertAdjacentHTML("afterbegin", VIEWS[view](c));
     box.append(el("div", "name", c.name), el("div", "alg", c.alg), el("div", "hint", c.hint));
     const actions = el("div", "actions");
     const tryIt = el("button", "", "Đặt ca này");

@@ -220,11 +220,14 @@ input[type=text] { flex: 1 1 220px; font-family: ui-monospace, "SF Mono", Menlo,
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
 .card { border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: grid;
         grid-template-columns: 96px minmax(0, 1fr); gap: 4px 10px; align-items: start; }
-.card svg { grid-row: 1 / span 4; }
+.card svg { grid-row: 1 / span 3; }
 .card .name { font-weight: 700; }
+.alg-group { grid-column: 1 / -1; font-size: 15px; margin: 8px 0 0; }
+.segmented.stages button { font-weight: 700; min-width: 64px; }
 .card .alg { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; overflow-wrap: anywhere; }
 .card .hint { font-size: 13px; color: var(--muted); }
-.card .actions { display: flex; gap: 6px; }
+.card .actions { display: flex; gap: 6px; grid-column: 1 / -1; justify-content: flex-end; }
+.card .actions button { white-space: nowrap; }
 .card .actions button { min-height: 36px; padding: 4px 10px; font-size: 14px; }
 
 /* -- finger tricks ------------------------------------------------------------------ */

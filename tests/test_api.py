@@ -63,15 +63,31 @@ def test_bad_requests_raise_api_error(payload):
 
 def test_algorithms_lists_cases_with_pictures():
     out = api.algorithms()
-    names = [s["name"] for s in out["sets"]]
-    assert names == ["OLL — cạnh", "OLL — góc", "PLL"]
+    assert [s["stage"] for s in out["sets"]] == ["C", "F", "O", "O", "O", "P", "P", "P"]
+    assert [len(s["cases"]) for s in out["sets"]] == [17, 41, 3, 7, 57, 2, 4, 21]
     for group in out["sets"]:
+        assert group["view"] in ("top", "pair", "net")
         for case in group["cases"]:
-            # The picture is the case itself: executing the algorithm solves it (up to AUF).
-            after = Cube(case["facelets"]).apply(case["alg"])
-            assert CubieCube.from_cube(after).cp[4:] == (4, 5, 6, 7)
+            # The picture is the case itself: executing the algorithm solves its stage.
+            after = CubieCube.from_cube(Cube(case["facelets"]).apply(case["alg"]))
+            assert after.ep[4:8] == (4, 5, 6, 7)  # the cross is in place
+            if group["stage"] != "C":
+                assert after.cp[4:] == (4, 5, 6, 7)
             # Shown the CFOP way: the last layer (on top) is yellow, i.e. the D colour.
             assert case["facelets"][4] == "D"
+            assert len(case["picture"]) == 54
+
+
+def test_pictures_grey_out_what_the_step_does_not_look_at():
+    sets = {s["name"]: s for s in api.algorithms()["sets"]}
+    f2l = sets["F2L"]["cases"][0]["picture"]
+    # Pieces of the last layer (with a yellow "D" sticker) are grey: only the pair counts.
+    assert "D" not in f2l.replace(f2l[4], "", 1) and "." in f2l
+    cross = sets["Cross"]["cases"][0]["picture"]
+    # Only the centres and the four white edges keep their colours.
+    assert sum(c != "." for c in cross) == 6 + 8
+    oll = sets["OLL đủ 57"]["cases"][0]
+    assert oll["picture"] == oll["facelets"]
 
 
 def test_responses_are_json_serialisable():

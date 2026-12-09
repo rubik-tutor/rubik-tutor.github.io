@@ -8,7 +8,7 @@
 import DATA from "./data.js";
 import { Cube } from "./cube.js";
 import { byStage, solveCfop } from "./cfop.js";
-import { CubieCube, InvalidCube } from "./cubie.js";
+import { CORNER_FACELETS, CubieCube, EDGE_FACELETS, InvalidCube } from "./cubie.js";
 import { invert, parse, randomScramble } from "./notation.js";
 import { BEST_FIRST_BUDGET, BEST_FIRST_DEPTH, bestFirstMoves, cfopStage, hint as tutorHint, shortestSolution } from "./tutor.js";
 import { prepareTables, solve as twoPhase } from "./twophase.js";
@@ -152,17 +152,41 @@ export function hint(payload) {
            best_first: { distance, moves: first } };
 }
 
-/** The algorithm library: every case with the picture of the case it solves. */
+/** Sticker of no interest in a picture (drawn grey). */
+export const GREY = ".";
+
+/**
+ * The case as a learner should look at it: what the step ignores is grey.
+ * F2L ("pair"): last-layer pieces are grey. Cross ("net"): only the centres and the
+ * edges of the bottom colour keep theirs. Last layer ("top"): every sticker matters.
+ */
+export function picture(facelets, view) {
+  if (view === "top") return facelets;
+  const top = facelets[4], bottom = facelets[31];   // the U and D centres
+  const keep = new Array(54).fill(false);
+  for (const i of [4, 13, 22, 31, 40, 49]) keep[i] = true;
+  const pieces = view === "net" ? EDGE_FACELETS : [...CORNER_FACELETS, ...EDGE_FACELETS];
+  for (const stickers of pieces) {
+    const colors = new Set(stickers.map((i) => facelets[i]));
+    if (view === "net" ? colors.has(bottom) : !colors.has(top)) for (const i of stickers) keep[i] = true;
+  }
+  return [...facelets].map((c, i) => (keep[i] ? c : GREY)).join("");
+}
+
+/** The algorithm library, in CFOP order: every case with the picture of the case it solves. */
 export function algorithms() {
   return {
-    sets: DATA.algorithmSets.map(([name, key]) => ({
+    sets: DATA.algorithmSets.map(([stage, name, key, view]) => ({
+      stage,
       name,
-      cases: DATA.algorithms[key].map((c) => ({
-        name: c.name, alg: c.alg, hint: c.hint, moves: parse(c.alg),
+      view,
+      cases: DATA.algorithms[key].map((c) => {
         // The case = the inverse of its algorithm applied to a solved cube, held as in
         // CFOP: white cross at the bottom, yellow last layer on top.
-        facelets: LAST_LAYER_HOLD.apply(invert(parse(c.alg))).facelets,
-      })),
+        const facelets = LAST_LAYER_HOLD.apply(invert(parse(c.alg))).facelets;
+        return { name: c.name, alg: c.alg, hint: c.hint, group: c.group, moves: parse(c.alg),
+                 facelets, picture: picture(facelets, view) };
+      }),
     })),
   };
 }

@@ -25,7 +25,7 @@ from importlib import resources
 from pathlib import Path
 
 from . import api
-from .cfop.algorithms import OLL_CORNERS, OLL_EDGES, PLL, PLL_CORNERS, PLL_EDGES
+from .cfop import algorithms as algorithm_sets
 from .cfop.solver import COLOR_NAMES_VI, ROTATION_TO_BOTTOM
 from .cfop.stages import SLOT_NAMES_VI
 from .geometry import FACES
@@ -42,22 +42,17 @@ CONTENT_TYPES = {
 
 def engine_data() -> dict:
     """Every *fact* the JavaScript engine needs, exported from the Python modules."""
-    cases = lambda group: [{"name": c.name, "alg": c.alg, "hint": c.hint} for c in group]
+    cases = lambda group: [{"name": c.name, "alg": c.alg, "hint": c.hint, "group": c.group} for c in group]
     return {
         **api.model(),  # geometry, moves, colors, solved
         "colorNamesVi": {face: COLOR_NAMES_VI[COLOR_SCHEME[face][0]] for face in FACES},
         "slotNamesVi": SLOT_NAMES_VI,
         "errorsVi": api.ERRORS_VI,
         "rotationToBottom": ROTATION_TO_BOTTOM,
-        "algorithms": {
-            "OLL_EDGES": cases(OLL_EDGES),
-            "OLL_CORNERS": cases(OLL_CORNERS),
-            "PLL": cases(PLL),
-            "PLL_CORNERS": cases(PLL_CORNERS),
-            "PLL_EDGES": cases(PLL_EDGES),
-        },
-        # The library shown in the app: (title, key into "algorithms").
-        "algorithmSets": [[title, key] for title, key in api.ALGORITHM_SETS],
+        "algorithms": {key: cases(getattr(algorithm_sets, key))
+                       for key in ("CROSS", "F2L", "OLL_EDGES", "OLL_CORNERS", "OLL", "PLL", "PLL_CORNERS", "PLL_EDGES")},
+        # The library shown in the app: (stage, title, key into "algorithms", picture kind).
+        "algorithmSets": [list(entry) for entry in api.ALGORITHM_SETS],
     }
 
 

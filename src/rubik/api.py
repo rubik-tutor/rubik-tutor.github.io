@@ -14,7 +14,7 @@ import time
 from .cfop import algorithms as algorithm_sets
 from .cfop.solver import ROTATION_TO_BOTTOM, solve_cfop
 from .cube import Cube
-from .cubie import CubieCube, InvalidCube
+from .cubie import CORNER_FACELETS, EDGE_FACELETS, CubieCube, InvalidCube
 from .notation import invert, parse, random_scramble
 from .visual import HTML_COLORS, model_data
 
@@ -23,8 +23,24 @@ MAX_SCRAMBLE_CHARS = 600
 #: asked for exactly that, so it gets more time than a hint).
 OPTIMAL_METHOD_BUDGET = 10.0
 
-#: The algorithm library shown in the app: (title, name of the set in rubik.cfop.algorithms).
-ALGORITHM_SETS = (("OLL — cạnh", "OLL_EDGES"), ("OLL — góc", "OLL_CORNERS"), ("PLL", "PLL"))
+#: The algorithm library shown in the app, in CFOP order:
+#: (stage letter, title, name of the set in rubik.cfop.algorithms, picture kind).
+#: Picture kinds: "top" = the last layer seen from above; "pair" = the cube seen from
+#: the front-right corner (U, F, R faces), where an F2L pair lives; "net" = the whole
+#: cube unfolded, because a cross edge can hide on any face.
+ALGORITHM_SETS = (
+    ("C", "Cross", "CROSS", "net"),
+    ("F", "F2L", "F2L", "pair"),
+    ("O", "2 bước: cạnh", "OLL_EDGES", "top"),
+    ("O", "2 bước: góc", "OLL_CORNERS", "top"),
+    ("O", "OLL đủ 57", "OLL", "top"),
+    ("P", "2 bước: góc", "PLL_CORNERS", "top"),
+    ("P", "2 bước: cạnh", "PLL_EDGES", "top"),
+    ("P", "PLL đủ 21", "PLL", "top"),
+)
+
+#: Sticker of no interest in a picture (drawn grey).
+GREY = "."
 
 #: A solved cube held with yellow on top and green in front (z2 keeps the front face).
 LAST_LAYER_HOLD = Cube().apply("z2")
@@ -210,19 +226,39 @@ def hint(payload: dict) -> dict:
     }
 
 
+def picture(facelets: str, view: str) -> str:
+    """The case as a learner should look at it: what the step ignores is grey.
+
+    * F2L ("pair"): the last-layer pieces (those with a sticker of the top colour)
+      are grey, so the eye goes straight to the pair.
+    * Cross ("net"): only the centres and the edges of the bottom colour keep theirs.
+    * Last layer ("top"): every sticker matters.
+    """
+    if view == "top":
+        return facelets
+    top, bottom = facelets[4], facelets[31]  # the U and D centres
+    keep = [False] * 54
+    for i in (4, 13, 22, 31, 40, 49):
+        keep[i] = True
+    pieces = EDGE_FACELETS if view == "net" else CORNER_FACELETS + EDGE_FACELETS
+    for stickers in pieces:
+        colors = {facelets[i] for i in stickers}
+        if (bottom in colors) if view == "net" else (top not in colors):
+            for i in stickers:
+                keep[i] = True
+    return "".join(c if k else GREY for c, k in zip(facelets, keep))
+
+
 def algorithms() -> dict:
     """The algorithm library: every case with the picture of the case it solves."""
     sets = []
-    for name, key in ALGORITHM_SETS:
-        cases = getattr(algorithm_sets, key)
-        sets.append({
-            "name": name,
-            "cases": [
-                {"name": c.name, "alg": c.alg, "hint": c.hint, "moves": parse(c.alg),
-                 # The case = what the algorithm solves = its inverse applied to a solved
-                 # cube, held as in CFOP: white cross at the bottom, yellow last layer on top.
-                 "facelets": LAST_LAYER_HOLD.apply(invert(parse(c.alg))).facelets}
-                for c in cases
-            ],
-        })
+    for stage, name, key, view in ALGORITHM_SETS:
+        cases = []
+        for c in getattr(algorithm_sets, key):
+            # The case = what the algorithm solves = its inverse applied to a solved
+            # cube, held as in CFOP: white cross at the bottom, yellow last layer on top.
+            facelets = LAST_LAYER_HOLD.apply(invert(parse(c.alg))).facelets
+            cases.append({"name": c.name, "alg": c.alg, "hint": c.hint, "group": c.group,
+                          "moves": parse(c.alg), "facelets": facelets, "picture": picture(facelets, view)})
+        sets.append({"stage": stage, "name": name, "view": view, "cases": cases})
     return {"sets": sets}

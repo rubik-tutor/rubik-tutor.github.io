@@ -107,6 +107,56 @@ function topViewSVG(facelets, colors, size = 120) {
          `role="img" aria-label="Hình nhìn từ trên">${rects.join("")}</svg>`;
 }
 
+/**
+ * SVG of the cube seen from its front-right-top corner: U, F and R, as F2L charts draw
+ * a pair. Isometric: x runs left→right, y bottom→top, z back→front, and a point
+ * (x, y, z) lands at ((x − z)·cos 30°, (x + z)/2 − y) in cell units. Stickers are
+ * drawn U, then F, then R, each face in the usual order; "." (or any unknown letter)
+ * is grey: the part of the cube the step does not look at.
+ */
+function pairViewSVG(facelets, colors, size = 120) {
+  const c = size / 6.4, k = Math.cos(Math.PI / 6);
+  const at = ([x, y, z]) => [size / 2 + (x - z) * k * c, size / 2 + ((x + z) / 2 - y) * c];
+  const face = (name) => facelets.slice(9 * FACE_ORDER.indexOf(name), 9 * FACE_ORDER.indexOf(name) + 9);
+  const quads = [];
+  const quad = (corners, letter, shade) => {
+    const pts = corners.map(at);
+    const mid = [0, 1].map((a) => pts.reduce((s, p) => s + p[a], 0) / 4);
+    const inset = pts.map((p) => [0, 1].map((a) => mid[a] + (p[a] - mid[a]) * 0.86));
+    quads.push(`<polygon points="${inset.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ")}" ` +
+               `fill="${colors[letter] || "#888"}" stroke="rgba(0,0,0,.3)" stroke-width="0.7"` +
+               `${shade ? ` style="filter:brightness(${shade})"` : ""} data-f="${letter}"/>`);
+  };
+  const [U, F, R] = ["U", "F", "R"].map(face);
+  for (let i = 0; i < 9; i++) {           // U: row 0 at the back
+    const x = i % 3, z = Math.floor(i / 3);
+    quad([[x, 3, z], [x + 1, 3, z], [x + 1, 3, z + 1], [x, 3, z + 1]], U[i], 0);
+  }
+  for (let i = 0; i < 9; i++) {           // F: row 0 at the top
+    const x = i % 3, y = 3 - Math.floor(i / 3);
+    quad([[x, y, 3], [x + 1, y, 3], [x + 1, y - 1, 3], [x, y - 1, 3]], F[i], 0.92);
+  }
+  for (let i = 0; i < 9; i++) {           // R: column 0 next to F
+    const z = 3 - (i % 3), y = 3 - Math.floor(i / 3);
+    quad([[3, y, z], [3, y, z - 1], [3, y - 1, z - 1], [3, y - 1, z]], R[i], 0.8);
+  }
+  const body = [[0, 3, 0], [3, 3, 0], [3, 0, 0], [3, 0, 3], [0, 0, 3], [0, 3, 3]].map(at);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" ` +
+         `role="img" aria-label="Hình khối nhìn từ góc trước-phải">` +
+         `<path d="M${body.map((p) => p.map((v) => v.toFixed(1)).join(",")).join("L")}Z" fill="#1d1f24"/>${quads.join("")}</svg>`;
+}
+
+/** SVG of the whole cube unfolded (the editor's net): a cross edge may be on any face. */
+function netViewSVG(facelets, colors, width = 132) {
+  const c = width / 12, gap = c * 0.07;
+  const rects = netLayout().map(({ index, x, y }) =>
+    `<rect x="${(x * c + gap).toFixed(1)}" y="${(y * c + gap).toFixed(1)}" width="${(c - 2 * gap).toFixed(1)}" ` +
+    `height="${(c - 2 * gap).toFixed(1)}" rx="${(c * 0.15).toFixed(1)}" fill="${colors[facelets[index]] || "#888"}" ` +
+    `stroke="rgba(0,0,0,.25)" stroke-width="0.5"/>`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${(9 * c).toFixed(1)}" width="${width}" ` +
+         `height="${(9 * c).toFixed(1)}" role="img" aria-label="Hình khối trải phẳng">${rects.join("")}</svg>`;
+}
+
 /*
  * Skins: how the cube looks. A real cube is chosen by three things, and so is ours:
  *   - the body (plastic), the size of the coloured tile on each piece (`sticker`, px of
@@ -334,6 +384,6 @@ function scrambleTokens(text) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { invertToken, MoveHistory, stepAtCursor, netLayout, colorCounts, faceOfColor, topViewSVG,
+  module.exports = { invertToken, MoveHistory, stepAtCursor, netLayout, colorCounts, faceOfColor, topViewSVG, pairViewSVG, netViewSVG,
                      SKINS, FINISHES, BORDERS, INNERS, MAGNETS, KEEP_ALIVE_LEVEL, KEEP_ALIVE_MS, readFeelPrefs, grainPixels, finishColor, skinStyle, chooseSkin, readSkinPrefs, scrambleTokens };
 }
