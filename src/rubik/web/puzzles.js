@@ -305,6 +305,26 @@ const Puzzles = (() => {
       method: "Phương pháp rút gọn (reduction): ghép 4 tâm mỗi mặt → ghép 12 cặp cạnh → giải như 3x3, xử lý parity nếu gặp. " +
               "Nút “Giải” làm tâm trước rồi đi từng lớp (cạnh và góc từng viên), lớp cuối bằng commutator và công thức parity.",
       notation: [CUBE_NOTE, "Rw: hai lớp bên phải cùng lúc (còn viết r). 2R: chỉ lớp thứ hai từ bên phải."] },
+    { id: "555", label: "5x5x5", name: "Khối 5x5x5", build: () => cube(5),
+      solver: "Máy giải như người: tâm trắng, tâm vàng, rồi tâm 4 mặt bên (từng viên; viên khó dùng commutator 3 viên), rồi từng lớp từng viên; lớp cuối bằng commutator, công thức 3x3 cho cạnh giữa và công thức parity. Mất khoảng 10 giây.",
+      pad: faceTurns(["U", "R", "F", "D", "L", "B"]),
+      more: [...prime(["Uw", "Rw", "Fw", "Dw", "Lw", "Bw"]), ...prime(["2U", "2R", "2F", "2D", "2L", "2B"]),
+             ...prime(["M", "E", "S"]), ...prime(["x", "y", "z"])],
+      keys: "URFDLBXYZ",
+      scramble: (p, rand) => randomMoves(p, ["U", "R", "F", "D", "L", "B", "Uw", "Rw", "Fw", "Dw", "Lw", "Bw"], 60, rand),
+      intro: "Mỗi mặt 25 ô. Tâm giữa cố định (như 3x3) cho biết màu của mặt; quanh nó là 8 tâm rời: 4 “tâm chéo” " +
+             "(x) ở các góc và 4 “tâm cạnh” (t) kề bên. Mỗi cạnh gồm 3 viên: một “cạnh giữa” (midge) như của 3x3 " +
+             "và hai “cánh” (wing) hai bên.",
+      facts: ["≈ 2,83 × 10⁷⁴ trạng thái.",
+              "Tâm chéo và tâm cạnh không bao giờ lẫn vào nhau: chúng là hai nhóm 24 viên riêng.",
+              "Không có “PLL parity” như 4x4 (cạnh giữa và tâm cố định giữ cho phần 3x3 luôn hợp lệ), nhưng vẫn có " +
+              "parity của cánh: hai cánh của một cạnh bị đổi chỗ, vì lớp 2R xoay ¼ vòng là một vòng 4 cánh."],
+      method: "Phương pháp rút gọn (reduction): ghép 8 tâm rời quanh tâm cố định → ghép 12 cạnh (mỗi cạnh 3 viên) → " +
+              "giải như 3x3, sửa parity cánh nếu gặp. Nút “Giải” làm tâm trước (từng viên; viên cuối của một mặt " +
+              "thường cần commutator như r U' l' U r' U' l U), rồi đi từng lớp từng viên, lớp cuối bằng commutator, " +
+              "U-perm của 3x3 và công thức parity.",
+      notation: [CUBE_NOTE, "Rw: hai lớp bên phải cùng lúc (còn viết r). 2R: chỉ lớp thứ hai từ bên phải. " +
+                 "3R: lớp chính giữa (cùng chiều R, tức là M'); M E S như trên 3x3 nhưng chỉ một lớp giữa."] },
     { id: "pyraminx", label: "Pyraminx", name: "Pyraminx", build: pyraminx, columns: 4,
       solver: "“Ngắn nhất”: lời giải tối ưu (lớp lớn tối đa 11 nước, rồi 4 chóp). “Từng lớp”: lớp đáy, lớp trên bằng công thức, chóp sau cùng.",
       pad: prime(["U", "L", "R", "B"]), more: prime(["u", "l", "r", "b"]), keys: "ULRB",

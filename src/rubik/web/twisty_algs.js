@@ -71,10 +71,10 @@ const TwistyAlgs = (() => {
           ] }] },
         { id: "PLL", title: "PLL",
           lead: "Hoán vị lớp cuối: chỉ còn đổi chỗ các góc. Có đèn pha (hai ô cùng màu kề nhau ở một mặt bên) thì " +
-                "đổi hai góc kề, cầm đèn pha ở phía sau; không có thì đổi hai góc chéo.",
+                "đổi hai góc kề, cầm đèn pha ở bên trái; không có thì đổi hai góc chéo.",
           sets: [{ name: "Hoán vị góc", keep: notTop(0), cases: [
             { name: "Đổi 2 góc kề", alg: "R U2 R' U' R U2 L' U R' U' L", changes: { 3: 2 },
-              hint: "Có một cặp đèn pha: hai góc bên phải đổi chỗ cho nhau (cầm đèn pha ở phía sau)." },
+              hint: "Có một cặp đèn pha: cầm nó ở bên trái; hai góc bên phải đổi chỗ cho nhau." },
             { name: "Đổi 2 góc chéo", alg: "F R U' R' U' R U R' F' R U R' U' R' F R F'", changes: { 3: 2 },
               hint: "Không có đèn pha nào: hai góc chéo nhau đổi chỗ." },
           ] }] },
@@ -101,6 +101,39 @@ const TwistyAlgs = (() => {
               hint: "Một cạnh ở tầng trên bị lật (hai nửa của nó đổi chỗ) — điều không thể có trên 3x3." },
             { name: "PLL parity", alg: "2R2 U2 2R2 Uw2 2R2 2U2", changes: { 2: 4 },
               hint: "Hai cạnh đối diện ở tầng trên đổi chỗ cho nhau, góc vẫn đúng." },
+          ] }] },
+      ],
+    },
+
+    "555": {
+      view: [1, 1.25, 1.5],
+      stages: [
+        { id: "centres", title: "Tâm",
+          lead: "Tâm trắng, tâm vàng, rồi 4 mặt bên; phần lớn làm bằng trực giác: hạ lớp trong, xoay mặt, nâng lớp " +
+                "trong lên. Mấy viên cuối của một mặt cần commutator: đổi vòng 3 viên tâm, không đụng gì khác. Tâm " +
+                "chéo (ở góc) dùng lớp 2R, tâm cạnh (kề tâm giữa) dùng lớp giữa 3R.",
+          sets: [{ name: "Đổi vòng 3 tâm", keep: (loc, p) => colours(p).length > 1, cases: [
+            { name: "Tâm chéo", alg: "2R U' 2L' U 2R' U' 2L U", changes: { 1: 2 },
+              hint: "[2R, U' 2L' U]: ba tâm chéo xoay vòng — một ở mặt trên, hai ở mặt trước: một viên trước lên " +
+                    "trên, viên trên xuống trước. Mọi viên khác đứng yên." },
+            { name: "Tâm cạnh", alg: "3R U' 2L' U 3R' U' 2L U", changes: { 1: 2 },
+              hint: "[3R, U' 2L' U]: như trên với tâm cạnh. 3R là lớp chính giữa; nó đi rồi về, tâm giữa không đổi." },
+          ] }] },
+        { id: "edges", title: "Ghép cạnh",
+          lead: "Mỗi cạnh có 3 viên: cạnh giữa và hai cánh. Ghép từng cánh vào cạnh giữa cùng màu, không phá tâm.",
+          sets: [{ name: "Ghép cánh", keep: (loc, p) => colours(p).length === 1, cases: [
+            { name: "Lật – thay", alg: "Uw' R U R' F R' F' R Uw", changes: null,
+              hint: "Như 4x4: hạ hai lớp trên, thay cạnh vừa ghép ở FR bằng một cạnh chưa ghép từ tầng trên, nâng " +
+                    "hai lớp lên — giữ nguyên mọi tâm." },
+            { name: "Đổi vòng 3 cánh", alg: "2R U R' U' 2R' U R U'", changes: { 2: 3 },
+              hint: "[2R, U R' U']: ba cánh xoay vòng, mọi viên khác đứng yên — dùng cho hai cạnh cuối." },
+          ] }] },
+        { id: "parity", title: "Parity",
+          lead: "Sau khi ghép cạnh, khối 5x5 là một khối 3x3 lớn: giải như 3x3 (tab 3x3). Có thể gặp một cạnh mà " +
+                "hai cánh đổi chỗ cho nhau (“parity cánh”): công thức OLL parity của 4x4, chỉ với lớp trong.",
+          sets: [{ name: "Parity cánh", keep: notTop(0.9), cases: [
+            { name: "Hai cánh đổi chỗ", alg: "2R2 B2 U2 2L U2 2R' U2 2R U2 F2 2R F2 2L' B2 2R2", changes: { 2: 2 },
+              hint: "Cạnh UF: hai cánh đổi chỗ cho nhau, cạnh giữa và mọi viên khác đứng yên." },
           ] }] },
       ],
     },
@@ -256,6 +289,188 @@ const TwistyAlgs = (() => {
     mirror: { fromCube3: true, view: [1, 1.25, 1.5] },
   };
 
+  /*
+   * Beginner guides ("Người mới", the first button of the "Công thức" tab): the usual
+   * beginner method of each puzzle, step by step, in plain words. A step may give a few
+   * algorithms (each runs on the puzzle in hand) and point to the stage of the library
+   * that lists its cases (`see`: a stage id; the 3x3's stages are C F O P). Where an
+   * algorithm makes a claim (`keep`, as in the library), the tests check it by colour.
+   */
+  const bottom = (y) => (loc, piece) => piece.center[1] < y;
+  const GUIDES = {
+    "333": {
+      lead: "Phương pháp từng lớp: 7 bước, khoảng 6 công thức. Làm xong mặt trắng thì lật khối, mặt trắng ở dưới, " +
+            "mặt vàng ở trên — mọi công thức dưới đây cầm như vậy. Nước 2 là nửa vòng, ' là ngược chiều.",
+      steps: [
+        { title: "Dấu cộng trắng", see: "C",
+          text: "Đưa 4 cạnh trắng về quanh tâm trắng, sao cho màu thứ hai của mỗi cạnh trùng với tâm mặt bên. Làm " +
+                "bằng trực giác: đưa cạnh lên tầng trên, xoay U cho màu bên của nó khớp tâm mặt trước, rồi xoay " +
+                "mặt trước nửa vòng để hạ nó xuống.",
+          algs: [{ alg: "F2", note: "hạ cạnh ở trước-trên xuống trước-dưới" }] },
+        { title: "4 góc trắng",
+          text: "Tìm một góc trắng ở tầng trên, xoay U để nó nằm ngay trên chỗ của nó (trước-phải-dưới). Lặp lại " +
+                "R U R' U' cho tới khi góc vào đúng chỗ, mặt trắng nhìn xuống — 1, 3 hoặc 5 lần.",
+          algs: [{ alg: "R U R' U'", note: "lặp đến khi góc vào chỗ" }] },
+        { title: "Tầng giữa",
+          text: "Tìm một cạnh không có màu vàng ở tầng trên. Xoay U cho màu mặt trước của nó khớp tâm trước. Màu " +
+                "còn lại khớp tâm bên phải thì đưa sang phải, khớp tâm bên trái thì đưa sang trái.",
+          algs: [{ alg: "U R U' R' U' F' U F", note: "sang phải", keep: bottom(-0.5) },
+                 { alg: "U' L' U L U F U' F'", note: "sang trái", keep: bottom(-0.5) }] },
+        { title: "Dấu cộng vàng", see: "O",
+          text: "Nhìn các cạnh vàng trên mặt trên: chỉ có chấm giữa → hình chữ L → đường thẳng → dấu cộng. Mỗi " +
+                "lần làm công thức tiến một bước. Cầm chữ L ở góc sau-trái, đường thẳng nằm ngang.",
+          algs: [{ alg: "F R U R' U' F'", keep: bottom(0.5) }] },
+        { title: "Cạnh vàng về chỗ", see: "P",
+          text: "Xoay U cho tới khi có cạnh khớp màu tâm mặt bên. Cầm cạnh đúng ở phía sau: ba cạnh còn lại " +
+                "xoay vòng — chọn một trong hai công thức theo chiều cần xoay. Chỉ hai cạnh kề nhau đúng: làm " +
+                "một lần từ bất kỳ đâu rồi tìm lại.",
+          algs: [{ alg: "R U' R U R U R U' R' U' R2", note: "Ua: trái → trước → phải", keep: bottom(0.5) },
+                 { alg: "R2 U R U R' U' R' U' R' U R'", note: "Ub: phải → trước → trái", keep: bottom(0.5) }] },
+        { title: "Góc vàng về chỗ",
+          text: "Tìm một góc đã đúng chỗ (ba màu của nó trùng ba tâm quanh nó, hướng chưa cần đúng) và cầm nó ở " +
+                "trước-phải: ba góc còn lại xoay vòng. Làm lại tới khi cả bốn góc đúng chỗ; không góc nào đúng " +
+                "thì làm một lần rồi tìm lại.",
+          algs: [{ alg: "U R U' L' U R' U' L", note: "góc trước-phải đứng yên", keep: bottom(0.5) }] },
+        { title: "Xoay góc vàng",
+          text: "Cầm khối với góc cần xoay ở trước-phải-trên. Làm R' D' R D 2 hoặc 4 lần cho tới khi màu vàng " +
+                "nhìn lên. Chỉ xoay U (không xoay cả khối) để đưa góc tiếp theo tới trước-phải. Tầng dưới tạm " +
+                "rối, sẽ tự lành khi góc cuối xong.",
+          algs: [{ alg: "R' D' R D", note: "lặp 2 hoặc 4 lần cho mỗi góc" }] },
+      ],
+    },
+    "222": {
+      lead: "Ba bước, ba công thức: lớp đầu, mặt vàng, rồi đổi chỗ góc. Làm xong lớp đầu thì lật khối, lớp đầu ở dưới.",
+      steps: [
+        { title: "Lớp đầu", see: "L1",
+          text: "Chọn một màu (trắng) làm mặt dưới. Đưa từng góc trắng lên tầng trên, ngay trên chỗ của nó " +
+                "(trước-phải-dưới), rồi lặp R U R' U' cho tới khi nó vào đúng chỗ, màu trắng nhìn xuống.",
+          algs: [{ alg: "R U R' U'", note: "lặp đến khi góc vào chỗ" }] },
+        { title: "Mặt vàng", see: "OLL",
+          text: "Đếm số ô vàng nhìn lên. Đúng một ô: cầm nó ở trước-trái, làm Sune. Không hoặc hai ô: xoay U cho " +
+                "góc trước-trái có màu vàng nhìn sang trái, làm Sune; lặp lại tới khi mặt trên vàng hết.",
+          algs: [{ alg: "R U R' U R U2 R'", note: "Sune", keep: bottom(0) }] },
+        { title: "Đổi chỗ góc", see: "PLL",
+          text: "Tìm “đèn pha”: hai ô cùng màu kề nhau ở tầng trên của một mặt bên. Cầm đèn pha ở bên trái và làm " +
+                "công thức: hai góc bên phải đổi chỗ. Không có đèn pha: làm một lần từ bất kỳ đâu, sẽ có. Cuối " +
+                "cùng xoay U cho khớp.",
+          algs: [{ alg: "R U2 R' U' R U2 L' U R' U' L", note: "đèn pha ở bên trái", keep: bottom(0), changes: { 3: 2 } }] },
+      ],
+    },
+    "444": {
+      lead: "Phương pháp rút gọn: ghép tâm, ghép cạnh để 4x4 thành một khối 3x3 lớn, rồi giải như 3x3.",
+      steps: [
+        { title: "Tâm trắng và vàng",
+          text: "Ghép 4 tâm trắng thành một khối 2x2: ghép từng cặp thành “thanh”, đưa thanh vào mặt trắng bằng " +
+                "lớp trong — hạ lớp trong, xoay mặt cho thanh đổi chỗ, nâng lớp trong lên. Làm tâm vàng ở mặt đối diện." },
+        { title: "4 tâm còn lại",
+          text: "Nhớ thứ tự màu quanh khối như trên 3x3. Ghép từng mặt như trên; ưu tiên các nước 2U, 2D và xoay " +
+                "mặt ngoài để không đưa tâm trắng, vàng ra khỏi chỗ." },
+        { title: "Ghép cạnh", see: "edges",
+          text: "Đặt một cạnh đã ghép đủ hai nửa ở FR, đưa hai nửa còn đang tách vào đúng chỗ rồi làm công thức: " +
+                "cặp mới được ghép mà tâm không bị phá. Lặp lại cho đủ 12 cạnh.",
+          algs: [{ alg: "Uw' R U R' F R' F' R Uw", keep: (loc, p) => colours(p).length === 1 }] },
+        { title: "Giải như 3x3",
+          text: "Từ đây chỉ xoay các mặt ngoài (U R F D L B): khối 2x2 tâm là tâm, cặp cạnh là cạnh. Làm đúng " +
+                "các bước của 3x3 (chọn tab 3x3 → Công thức → Người mới)." },
+        { title: "Parity", see: "parity",
+          text: "Có thể gặp hai tình huống không có trên 3x3: một cạnh bị lật lúc làm mặt vàng (OLL parity), hoặc " +
+                "hai cạnh đối diện cần đổi chỗ ở bước cuối (PLL parity). Mỗi trường hợp có một công thức.",
+          algs: [{ alg: "2R2 B2 U2 2L U2 2R' U2 2R U2 F2 2R F2 2L' B2 2R2", note: "OLL parity: lật cạnh UF", keep: notTop(0.75) },
+                 { alg: "2R2 U2 2R2 Uw2 2R2 2U2", note: "PLL parity: đổi UF và UB", keep: notTop(0.75) }] },
+      ],
+    },
+    "555": {
+      lead: "Phương pháp rút gọn, như 4x4: ghép tâm, ghép cạnh để 5x5 thành một khối 3x3 lớn, rồi giải như 3x3. " +
+            "Tâm giữa không bao giờ đổi chỗ: nó cho biết màu của mặt.",
+      steps: [
+        { title: "Tâm trắng",
+          text: "Quanh tâm trắng có 8 ô tâm rời. Ghép từng hàng 3 ô (“thanh”) rồi đưa thanh vào mặt trắng bằng lớp " +
+                "trong: hạ lớp trong, xoay mặt, nâng lớp trong lên." },
+        { title: "Tâm vàng, rồi 4 mặt bên", see: "centres",
+          text: "Làm mặt vàng đối diện, rồi lần lượt các mặt bên. Mấy viên cuối của một mặt: dùng commutator đổi " +
+                "vòng 3 viên tâm, không đụng gì khác.",
+          algs: [{ alg: "2R U' 2L' U 2R' U' 2L U", note: "tâm chéo", keep: (loc, p) => colours(p).length > 1 },
+                 { alg: "3R U' 2L' U 3R' U' 2L U", note: "tâm cạnh", keep: (loc, p) => colours(p).length > 1 }] },
+        { title: "Ghép cạnh", see: "edges",
+          text: "Mỗi cạnh có 3 viên: cạnh giữa và hai cánh. Ghép cánh vào cạnh giữa cùng màu như cách ghép cạnh của " +
+                "4x4; hai cạnh cuối dùng commutator đổi vòng 3 cánh.",
+          algs: [{ alg: "Uw' R U R' F R' F' R Uw", note: "lật – thay", keep: (loc, p) => colours(p).length === 1 },
+                 { alg: "2R U R' U' 2R' U R U'", note: "đổi vòng 3 cánh", changes: { 2: 3 } }] },
+        { title: "Giải như 3x3",
+          text: "Chỉ xoay các mặt ngoài: 9 ô tâm là tâm, mỗi cạnh 3 viên là một cạnh. Làm theo các bước của 3x3." },
+        { title: "Parity cánh", see: "parity",
+          text: "Nếu một cạnh có hai cánh đổi chỗ cho nhau (cạnh giữa đúng, hai bên ngược màu): đưa nó tới UF và " +
+                "làm công thức. 5x5 không có PLL parity.",
+          algs: [{ alg: "2R2 B2 U2 2L U2 2R' U2 2R U2 F2 2R F2 2L' B2 2R2", keep: notTop(0.9), changes: { 2: 2 } }] },
+      ],
+    },
+    pyraminx: {
+      lead: "Ba bước, hai công thức. Đỉnh trên là đỉnh U, mặt dưới là mặt đáy.",
+      steps: [
+        { title: "Chóp",
+          text: "Xoay mỗi chóp nhỏ (u, l, r, b) cho màu của nó khớp với viên tâm ba màu ngay bên dưới. Mỗi chóp chỉ " +
+                "cần nhiều nhất một nước." },
+        { title: "Mặt đáy",
+          text: "Chọn một màu cho mặt đáy. Xoay các đỉnh lớn để ba viên tâm quanh đáy cùng màu đó nhìn xuống, rồi " +
+                "đưa từng cạnh có màu đáy vào giữa hai tâm của nó — bằng trực giác, mỗi cạnh vài nước." },
+        { title: "3 cạnh cuối", see: "L3E",
+          text: "Còn 3 cạnh quanh đỉnh trên. Chúng đúng hướng nhưng sai chỗ: một trong hai công thức xoay vòng. " +
+                "Còn cạnh bị lật: xem đủ 5 ca trong bước “Lớp trên”.",
+          algs: [{ alg: "R U R' U R U R'", note: "xoay vòng ↺", keep: (loc, p) => !(colours(p).length === 2 && p.center[1] > 0) },
+                 { alg: "R U' R' U' R U' R'", note: "xoay vòng ↻", keep: (loc, p) => !(colours(p).length === 2 && p.center[1] > 0) }] },
+      ],
+    },
+    skewb: {
+      lead: "Ba bước: một mặt, xoay các góc dưới, rồi đổi chỗ tâm.",
+      steps: [
+        { title: "Một mặt",
+          text: "Chọn một màu cho mặt trên: đưa tâm của nó lên, rồi từng góc có màu đó vào quanh tâm, bằng trực giác " +
+                "(mỗi nước xoay nửa khối quanh một đỉnh). Bốn góc phải khớp màu với nhau ở các mặt bên." },
+        { title: "Góc dưới", see: "corners",
+          text: "Giữ mặt vừa làm ở trên; hình trong thư viện nhìn từ dưới lên. Bốn góc dưới luôn đúng chỗ, chỉ có " +
+                "thể bị xoay: chỉ có hai ca. Công thức xáo các tâm — bước sau sẽ sửa.",
+          algs: [{ alg: "R' U L R' L' U' R'", note: "hai góc đối diện" }, { alg: "U' L U R'", note: "bốn góc" }] },
+        { title: "Tâm", see: "centres",
+          text: "Mọi góc đã xong, chỉ còn đổi chỗ 5 tâm: ba tâm xoay vòng, hai cặp đổi chỗ, hoặc cả năm xoay vòng — " +
+                "tìm ca giống hình trong bước “Tâm”." },
+      ],
+    },
+    megaminx: {
+      lead: "Như 3x3 mở rộng: mặt trắng, rồi từng vòng các mặt xung quanh, cuối cùng lớp cuối 4 bước.",
+      steps: [
+        { title: "Ngôi sao trắng",
+          text: "Đưa 5 cạnh trắng về quanh tâm trắng, màu thứ hai khớp tâm mặt bên — như dấu cộng của 3x3." },
+        { title: "Góc trắng, rồi tầng hai",
+          text: "Đưa 5 góc trắng vào chỗ, rồi 5 cạnh tầng hai, giống bước 2 và 3 của 3x3: đưa viên lên tầng trên, " +
+                "xoay tới ngay trên chỗ của nó, rồi chèn xuống." },
+        { title: "Các mặt xung quanh",
+          text: "Lần lượt làm từng mặt quanh vòng dưới rồi vòng trên: mỗi mặt cần thêm một góc và hai cạnh, chèn " +
+                "như tầng hai. Cuối cùng chỉ còn mặt trên." },
+        { title: "Lớp cuối", see: "EO",
+          text: "Bốn bước, mỗi bước 2 công thức: định hướng cạnh, hoán vị cạnh, hoán vị góc, định hướng góc — xem " +
+                "lần lượt các bước trong thư viện.",
+          algs: [{ alg: "F R U R' U' F'", note: "định hướng cạnh", keep: notTop(1.5) }] },
+      ],
+    },
+    sq1: {
+      lead: "Bốn bước: đưa về hình vuông, xếp màu trên dưới, đổi chỗ các viên, sửa lớp giữa và parity.",
+      steps: [
+        { title: "Hình vuông",
+          text: "Khó nhất với người mới: đưa khối về hình lập phương. Gom các góc (viên to) và cạnh (viên nhỏ) sao " +
+                "cho mỗi lớp có 4 góc, 4 cạnh xen kẽ. Có thể bấm “Giải” ở tab Giải và xem phần đầu của lời giải." },
+        { title: "Màu trên và dưới",
+          text: "Đưa 4 góc màu trên lên lớp trên, 4 góc màu dưới xuống lớp dưới, rồi tương tự với cạnh — mỗi lần " +
+                "một viên, bằng “/” và xoay lớp, không phá hình vuông." },
+        { title: "Đổi chỗ các viên", see: "perm",
+          text: "Màu trên, dưới đã đúng mặt: còn đổi chỗ các góc rồi các cạnh. Mỗi công thức đổi chỗ hai cặp cùng lúc." },
+        { title: "Lớp giữa và parity", see: "middle",
+          text: "Lớp giữa lệch thì lật nó; nếu cuối cùng chỉ còn đúng hai cạnh đổi chỗ, đó là parity — xem bước “Parity”." },
+      ],
+    },
+  };
+  /** The guide of a puzzle: the Mirror cube shares the 3x3's. */
+  const guide = (id) => GUIDES[id === "mirror" ? "333" : id] || null;
+
   // -- algorithms on the model ------------------------------------------------------------------
   const tokens = (alg) => alg.trim().split(/\s+/).filter(Boolean);
 
@@ -347,7 +562,7 @@ const TwistyAlgs = (() => {
   }
 
   const of = (id) => ALGS[id] || null;
-  return { ALGS, of, setCase, inverse, effect, look, svg, tokens };
+  return { ALGS, GUIDES, guide, of, setCase, inverse, effect, look, svg, tokens };
 })();
 
 if (typeof module !== "undefined") module.exports = TwistyAlgs;

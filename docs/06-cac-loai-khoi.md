@@ -1,7 +1,7 @@
 # Bài 6 — Một mô hình cho mọi loại khối
 
-Ứng dụng web có 8 tab: **2x2x2, 3x3x3, 4x4x4, Pyraminx, Mirror, Megaminx, Skewb, Square-1**.
-3x3x3 giữ mô hình riêng (54 ô, nối với bộ giải Python/JS). Bảy loại còn lại chạy trên **một**
+Ứng dụng web có 9 tab: **2x2x2, 3x3x3, 4x4x4, 5x5x5, Pyraminx, Mirror, Megaminx, Skewb, Square-1**.
+3x3x3 giữ mô hình riêng (54 ô, nối với bộ giải Python/JS). Tám loại còn lại chạy trên **một**
 mô hình chung, trong hai file không phụ thuộc DOM:
 
 * `src/rubik/web/twisty.js` — hình học và trạng thái;

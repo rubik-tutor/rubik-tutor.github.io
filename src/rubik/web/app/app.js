@@ -591,7 +591,38 @@
       }
       $(ui.cards).replaceChildren(...cards);
     };
+    let buttons = [];
+    // A beginner guide (TwistyAlgs.guide): numbered steps, each with its algorithms (run on
+    // the puzzle in hand) and a link to the stage that lists its cases.
+    const showGuide = (stage, button) => {
+      press($(ui.stages), button);
+      $(ui.lead).textContent = stage.lead;
+      $(ui.sets).replaceChildren();
+      $(ui.sets).hidden = true;
+      const list = el("ol", "guide");
+      for (const step of stage.guide) {
+        const item = el("li", "guide-step");
+        item.append(el("div", "name", step.title), el("p", "", step.text));
+        for (const a of step.algs || []) {
+          const row = el("div", "guide-alg"), run = el("button", "", "Thực hiện");
+          run.onclick = () => stage.run(a.alg);
+          row.append(el("span", "alg", stage.text ? stage.text(a.alg) : a.alg));
+          if (a.note) row.append(el("span", "hint", a.note));
+          row.append(run);
+          item.append(row);
+        }
+        const k = stages.findIndex((x) => step.see && x.id === step.see);
+        if (k >= 0) {
+          const go = el("button", "link", `Xem các ca: ${stages[k].title} →`);
+          go.onclick = () => showStage(stages[k], buttons[k]);
+          item.append(go);
+        }
+        list.append(item);
+      }
+      $(ui.cards).replaceChildren(list);
+    };
     const showStage = (stage, button) => {
+      if (stage.guide) return showGuide(stage, button);
       press($(ui.stages), button);
       $(ui.lead).textContent = stage.lead;
       $(ui.sets).replaceChildren(...stage.sets.map((set) => {
@@ -602,12 +633,13 @@
       $(ui.sets).hidden = stage.sets.length < 2;
       showSet(stage.sets[0], $(ui.sets).firstChild);
     };
-    $(ui.stages).replaceChildren(...stages.map((stage) => {
+    buttons = stages.map((stage) => {
       const b = el("button", "", stage.title);
       b.onclick = () => showStage(stage, b);
       return b;
-    }));
-    showStage(stages[0], $(ui.stages).firstChild);
+    });
+    $(ui.stages).replaceChildren(...buttons);
+    showStage(stages[0], buttons[0]);
   }
   function card(c) {
     const box = el("div", "card");
@@ -638,16 +670,21 @@
   let library3 = null;      // the 3x3's sets, from the engine (also shown on the Mirror cube)
   async function buildAlgorithms() {
     library3 = (await call("algorithms")).sets;
-    showLibrary({ stages: "algStages", lead: "algLead", sets: "algSets", cards: "algCards" },
-      STAGES3.map(([letter, title]) => ({
-        title, lead: STAGE_LEADS[letter],
+    const guide = TwistyAlgs.guide("333");
+    showLibrary({ stages: "algStages", lead: "algLead", sets: "algSets", cards: "algCards" }, [
+      { title: "Người mới", lead: guide.lead, guide: guide.steps, run: (alg) => TwistyAlgs.tokens(alg).forEach((t) => perform(t)) },
+      ...STAGES3.map(([letter, title]) => ({
+        id: letter, title, lead: STAGE_LEADS[letter],
         sets: library3.filter((g) => g.stage === letter).map((g) => ({
           name: g.name,
           cases: g.cases.map((c) => ({ ...c, picture: () => VIEWS[g.view](c.picture),
                                        setUp: () => { setState(c.facelets); playback = null; },
                                        run: () => c.moves.forEach((m) => perform(m)) })),
         })),
-      })));
+      }))]);
+    // The Mirror cube shows this library: opened straight on #mirror, its tab was built
+    // (and hidden) before the library arrived.
+    if (puzzle && !puzzle.cube3) twistyLibrary();
   }
 
   /*
@@ -673,10 +710,16 @@
     });
     const stages = lib.fromCube3
       ? STAGES3.map(([letter, title]) => ({
-          title, lead: STAGE_LEADS[letter] + " Trên Mirror cube: cùng công thức, nhận diện bằng độ dày thay vì màu.",
+          id: letter, title, lead: STAGE_LEADS[letter] + " Trên Mirror cube: cùng công thức, nhận diện bằng độ dày thay vì màu.",
           sets: library3.filter((g) => g.stage === letter).map((g) => ({ name: g.name, cases: g.cases.map((c) => make(c)) })),
         }))
       : lib.stages.map((st) => ({ ...st, sets: st.sets.map((set) => ({ name: set.name, cases: set.cases.map((c) => make(c, set)) })) }));
+    const guide = TwistyAlgs.guide(id);
+    if (guide) {
+      const mirrorNote = lib.fromCube3 ? " Trên Mirror cube: nhận ra từng viên bằng độ dày; mặt nào phẳng là mặt đã xong." : "";
+      stages.unshift({ title: "Người mới", lead: guide.lead + mirrorNote, guide: guide.steps, text: textOf,
+                       run: (alg) => TwistyAlgs.tokens(alg).forEach((t) => perform(t)) });
+    }
     showLibrary({ stages: "twistyAlgStages", lead: "twistyAlgLead", sets: "twistyAlgSets", cards: "twistyAlgCards" }, stages);
   }
   function twistySetCase(id, alg) {

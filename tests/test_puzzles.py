@@ -205,7 +205,7 @@ def test_every_scramble_applies_and_its_inverse_solves():
             return [def.id, moves.length, scrambled, p.isSolved()];
         });
     """)
-    lengths = {"222": 11, "444": 40, "mirror": 20, "skewb": 11, "megaminx": 77}
+    lengths = {"222": 11, "444": 40, "555": 60, "mirror": 20, "skewb": 11, "megaminx": 77}
     for pid, n, scrambled, solved in out:
         assert scrambled and solved, pid
         if pid in lengths:

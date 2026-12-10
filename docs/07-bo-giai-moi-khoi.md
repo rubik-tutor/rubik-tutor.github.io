@@ -298,7 +298,61 @@ chúng: chỉ đụng lớp U, và tâm giữ đúng màu. Lớp cuối giải t
 Lời giải thường dài **150–200 nước**, tìm trong khoảng 3–10 giây (trong worker). Lời giải này dài
 hơn của người giải giỏi, nhưng mỗi bước đều có lý do rõ ràng.
 
-## 12. Chọn phương pháp — như ở khối 3x3
+## 12. 5x5x5 — tâm từng viên, vòng 3 viên do máy tìm
+
+Cùng bộ máy `kit(X)` với 4x4, nhưng khối lớn hơn gấp đôi (98 viên có màu) và có những thứ 4x4
+không có.
+
+**Hệ quy chiếu từ tâm cố định.** Tâm giữa mỗi mặt không bao giờ di chuyển khi xoay mặt ngoài
+hay lớp thứ hai (2R, 2U…). Vì vậy, như Mirror và Megaminx, hệ quy chiếu dựng từ vị trí tâm U
+và tâm F (`frameFromTwo`). Người chơi xoay cả khối hay xoay lớp giữa (3R, M) thì máy vẫn đọc
+đúng.
+
+**Ba loại tâm.** Quanh tâm cố định có 4 *tâm chéo* (x) và 4 *tâm cạnh* (t). Hai loại này không
+bao giờ lẫn vào nhau: mỗi loại là một quỹ đạo 24 viên, và mỗi màu là một tập có
+`C(24,4) = 10.626` giá trị. Cạnh cũng có hai loại: 12 *cạnh giữa* (midge, đúng là cạnh của 3x3)
+và 24 *cánh* (wing).
+
+**Tâm: một lần tìm cho cả trắng lẫn vàng thì quá sâu.** Bản đầu làm như 4x4: giải 16 tâm
+trắng, vàng trong một lần IDA*, với 4 bảng. Sau 10 phút vẫn chưa xong. Tâm trắng riêng thì
+chỉ mất dưới 1 giây (8–9 nước). Từ tâm vàng trở đi, máy đặt **từng viên một**, như người chơi:
+
+- Tâm cùng màu như nhau, nên trước mỗi viên máy **chia lại nhãn**: viên vàng nào đã ở mặt
+  vàng coi như đã về chỗ, các viên vàng còn lại nhận các ô trống. Sau đó `place()` đưa một
+  viên về ô của nó như mọi viên khác, giữ nguyên các tập màu đã xong (bảng của tập) và các
+  viên vàng đã đặt.
+- Mấy viên cuối của một mặt không còn đường ngắn nào an toàn: phải dùng **commutator**. Máy tự
+  dựng bảng mọi vòng 3 viên thuần dạng `[s, a t a⁻¹]` (s là một lát, a là một mặt, t là một lát
+  hoặc một mặt; giữ những chuỗi chỉ đổi đúng 3 ô), rồi thêm tối đa 4 nước chuẩn bị `u C u⁻¹`.
+  Bảng có đủ mọi cặp (từ ô p tới ô q) của ba quỹ đạo. Một phát hiện khi dựng bảng: chỉ dùng
+  2R, 2L thì chỉ xoay được **tâm chéo**. **Tâm cạnh** cần lớp chính giữa: `[3R, U' 2L' U]`.
+  Lớp 3R đi rồi về, nên tâm cố định không đổi.
+
+**Cánh** cũng được đặt như vậy: thử một đường ngắn (≤ 5 nước, ngân sách nhỏ), nếu không có thì
+dùng vòng 3 cánh `[2R, U R' U']` từ bảng. Trước khi làm thế, có một viên cánh mất 18 giây vì
+phải lùi qua mọi bước dự phòng của `placeAll`.
+
+**Lớp cuối.** Góc giữ nguyên như 4x4. Thêm hai điểm:
+
+1. Không commutator nào (X tới 3 nước, Y một nước) đổi chỗ **cạnh giữa** mà không đụng góc.
+   Test `lastLayerReach` báo bước này chỉ đi tới được 1 trạng thái. Lời giải là các công thức
+   3x3 quen thuộc, U-perm và `M' U M' U M' U2 M U M U M U2` (lật hai cạnh). Trong đó M là **ba
+   lớp giữa** (`2L 3L 2R'`) và mọi nước khác chỉ là mặt ngoài, nên cạnh giữa và hai cánh của nó
+   đi cùng nhau như một cạnh 3x3. Máy thêm các bản liên hợp `U A U⁻¹` (vẫn không đụng góc) và
+   kiểm tra từng công thức. Sau đó bước này đi tới được đủ `4!/2 · 2⁴/2 = 96` trạng thái.
+2. **Parity cánh.** 2R xoay ¼ vòng là một vòng 4 cánh, tức là hoán vị lẻ. Công thức OLL parity
+   của 4x4, chỉ dùng lớp trong, đổi chỗ đúng hai cánh của cạnh UF. Máy kiểm tra nó đúng là thuần
+   trên 5x5. Còn "PLL parity" không có: tính chẵn lẻ của cạnh giữa luôn bằng của góc, như 3x3.
+
+**Một lỗi chỉ lộ ra ở lần giải thứ hai.** Danh sách "tập màu đã giải" (để giữ nguyên khi đặt
+viên) là của bộ giải, nhưng không được xoá giữa hai lần giải. Lần thứ hai vì thế đòi giữ
+nguyên cả những tâm chưa giải và không bao giờ tìm ra. Test chậm của 5x5 giải hai khối liên
+tiếp trong cùng một tiến trình, và chính test đó đã bắt được lỗi này.
+
+Lời giải khoảng **370–440 nước** (tâm khoảng 120, lớp dưới và lớp giữa khoảng 170, lớp cuối khoảng
+100), tìm trong khoảng **9 giây**. Lời giải dài, nhưng mỗi bước là một việc người chơi cũng làm.
+
+## 13. Chọn phương pháp — như ở khối 3x3
 
 Tab "Giải" của mỗi khối có ô **Phương pháp**, giống ô CFOP / hai pha / ngắn nhất của 3x3.
 Danh sách nằm trong `methodsOf(id)` (`twisty_solver.js`); phương pháp đầu tiên là mặc định, và
@@ -313,6 +367,7 @@ app nhớ lựa chọn của từng khối.
 | Square-1 | hai pha nhanh · hai pha **ít lần "/" hơn** |
 | Megaminx | lớp cuối 2 bước · lớp cuối **4 bước** (định hướng cạnh, hoán vị cạnh, định hướng góc, hoán vị góc) |
 | 4x4x4 | lớp cuối 2 bước · lớp cuối **3 bước** (định hướng góc, hoán vị góc + parity, cạnh) |
+| 5x5x5 | lớp cuối **3 bước** (góc + parity cánh, cạnh giữa, cánh) · lớp cuối **4 bước** (định hướng góc trước) |
 
 **Phương pháp người mới dùng chung bộ máy của Megaminx.** `kit(X)` không gắn với mặt nào: với
 Pyraminx và Skewb, nước xoay quay quanh *đỉnh* chứ không quanh mặt. Vì vậy "các mặt" của một ô
@@ -346,7 +401,7 @@ Trên 8 bản xáo, số lần "/" trung bình giảm từ 12,5 xuống 11,5, đ
 giây thay vì 0,5 giây. Đây là cùng ý tưởng đánh đổi giữa thời gian và độ dài như thuật toán hai
 pha của 3x3.
 
-## 13. Thư viện công thức cho mọi khối
+## 14. Thư viện công thức cho mọi khối
 
 Tab **Công thức** của mỗi khối đi theo các bước của cách giải người mới, như CFOP của 3x3
 (dữ liệu: `src/rubik/web/twisty_algs.js`):
@@ -355,6 +410,7 @@ Tab **Công thức** của mỗi khối đi theo các bước của cách giải
 |---|---|---|---|
 | 2x2x2 | lớp đầu · OLL · PLL | 5 + 7 + 2 | công thức quen thuộc (OLL = OLL góc của 3x3) |
 | 4x4x4 | ghép cạnh · parity | 1 + 2 | parity chỉ dùng lớp trong (2R, 2L, 2U) và nửa vòng mặt ngoài |
+| 5x5x5 | tâm · ghép cạnh · parity | 2 + 2 + 1 | commutator tâm (tâm cạnh cần lớp giữa 3R), vòng 3 cánh, parity của 4x4 |
 | Pyraminx | 3 cạnh cuối | 5 | **máy tìm** (BFS) |
 | Skewb | góc · tâm | 2 + 16 | **máy tìm** (BFS) |
 | Megaminx | định hướng cạnh · hoán vị cạnh · hoán vị góc · định hướng góc | 2 + 2 + 2 + 2 | Sune, đổi vòng 3 góc, (R' DR' R DR)×2 |
@@ -382,3 +438,17 @@ màu ở từng vị trí trên mô hình hình học — như mắt nhìn khố
 còn kiểm tra: số ô màu mặt trên nhìn lên của mỗi ca OLL 2x2 đúng như tên (1: Sune, 0: H/Pi,
 2: U/T/L), các ca trong một bộ khác nhau kể cả sau một nước U, và với các bộ máy tìm thì đủ
 (Pyraminx 11 trạng thái, tâm Skewb 59 trạng thái).
+
+**Người mới: hướng dẫn từng bước.** Nút đầu tiên của tab Công thức ở **mọi** khối (cả 3x3 và
+Mirror) là **Người mới**: cách giải cho người mới, từng bước, bằng lời đơn giản. Bước nào cần
+công thức thì có công thức kèm nút "Thực hiện" (chạy trên khối đang cầm) và nút "Xem các ca"
+dẫn tới bước tương ứng của thư viện. 3x3 dùng phương pháp từng lớp 7 bước: dấu cộng trắng, góc
+trắng (`R U R' U'`), tầng giữa, dấu cộng vàng (`F R U R' U' F'`), cạnh vàng (U-perm), góc vàng
+(`U R U' L' U R' U' L`), xoay góc (`R' D' R D`). Mirror dùng chung hướng dẫn này. Dữ liệu nằm
+ở `GUIDES` trong `twisty_algs.js`. Công thức nào có ghi phần phải giữ nguyên thì test cũng kiểm
+tra bằng màu.
+
+Khi viết các ghi chú "nhìn chỗ nào" cho hướng dẫn, tôi kiểm tra cả ghi chú của ca "Đổi 2 góc
+kề" trên 2x2 và thấy nó **sai**. Ghi chú bảo cầm đèn pha ở phía sau, nhưng ca này có đèn pha ở
+bên **trái** (hai góc bên phải đổi chỗ). Bây giờ test đọc màu của hình ca đó để kiểm tra lại.
+

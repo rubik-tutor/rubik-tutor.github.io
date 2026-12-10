@@ -10,7 +10,11 @@ on the geometric model (what the eye would see on the real puzzle):
   cases of a set are all different, even after a U turn;
 * the cases found by search are complete: Pyraminx (5 cases = all 11 states of the
   last three edges) and the Skewb's centres (16 cases = all 59 states), counting each
-  case once per way of turning the whole puzzle about the vertical axis.
+  case once per way of turning the whole puzzle about the vertical axis;
+* a hint that says where to look is right: the 2x2's "two adjacent corners" case has
+  its headlights on the left (the hint said "at the back" until this test);
+* every puzzle has a beginner guide whose algorithms are valid, change something, keep
+  what they say, and point to stages that exist.
 """
 
 import json
@@ -49,7 +53,7 @@ CASES = all_cases()
 
 def test_every_puzzle_but_the_3x3_has_a_library():
     ids = {c[0] for c in CASES}
-    assert ids == {"222", "444", "pyraminx", "skewb", "megaminx", "sq1"}
+    assert ids == {"222", "444", "555", "pyraminx", "skewb", "megaminx", "sq1"}
     assert js("return A.of('mirror').fromCube3;") is True   # the Mirror shows the 3x3's library
 
 
@@ -147,3 +151,49 @@ def test_pictures_draw_the_visible_stickers_and_grey_what_the_set_hides():
     assert out["polys"] == 12                      # three faces of four stickers
     assert out["fills"] == ['fill="#f"', 'fill="#r"', 'fill="#u"']
     assert 0 < out["grey"] < 12                    # the top layer is grey, the corner being inserted is not
+
+
+def test_the_2x2_adjacent_swap_has_its_headlights_on_the_left():
+    # Headlights: the two top-layer stickers of one side face have the same colour.
+    out = js("""
+        const c = A.of("222").stages.find((s) => s.id === "PLL").sets[0].cases[0];
+        const f = P.cubeFacelets(A.setCase(build("222"), c.alg), 2);
+        const row = (face) => f.slice(4 * "URFDLB".indexOf(face), 4 * "URFDLB".indexOf(face) + 2);
+        return { L: row("L"), R: row("R"), F: row("F"), B: row("B"), hint: c.hint };
+    """)
+    lights = [face for face in "LRFB" if out[face][0] == out[face][1]]
+    assert lights == ["L"]
+    assert "bên trái" in out["hint"]
+
+
+GUIDE_IDS = js("return P.LIST.map((p) => p.id);")
+
+
+@pytest.mark.parametrize("pid", GUIDE_IDS)
+def test_every_puzzle_has_a_beginner_guide_whose_algorithms_do_what_they_say(pid):
+    out = js(f"""
+        const id = {json.dumps(pid)}, g = A.guide(id);
+        if (!g) return null;
+        const lib = A.of(id), stageIds = lib && lib.fromCube3 || id === "333" ? ["C", "F", "O", "P"]
+                                                         : (lib ? lib.stages.map((s) => s.id) : []);
+        const buildIt = (x) => (x === "333" || x === "mirror" ? P.cube(3) : build(x));
+        const algs = [];
+        for (const step of g.steps) {{
+          for (const a of step.algs || []) {{
+            const e = A.effect(buildIt(id), a.alg);
+            algs.push({{ alg: a.alg, changed: e.changed, kept: a.keep ? e.kept(a.keep) : true,
+                         counts: e.counts, want: a.changes || null }});
+          }}
+        }}
+        return {{ steps: g.steps.length, lead: g.lead.length, algs,
+                  badSee: g.steps.filter((s) => s.see && !stageIds.includes(s.see)).map((s) => s.see),
+                  texts: g.steps.every((s) => s.title && s.text.length > 40) }};
+    """)
+    assert out is not None, "no beginner guide"
+    assert out["steps"] >= 3 and out["lead"] > 20 and out["texts"]
+    assert out["badSee"] == []
+    for a in out["algs"]:
+        assert a["changed"] > 0, a["alg"]
+        assert a["kept"], a["alg"] + " disturbs what its step keeps"
+        if a["want"] is not None:
+            assert a["counts"] == a["want"], a["alg"]

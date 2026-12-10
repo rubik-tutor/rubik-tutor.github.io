@@ -47,17 +47,18 @@ nước nào (U D L R F B, M; nước ngược và hai lần — có hình bàn 
 phối hợp các ngón, và bài luyện tăng tốc (máy đếm nhịp, bấm giờ, nhịp tự tăng khi bạn thấy dễ —
 [Bài 8](docs/08-finger-trick.md)).
 
-**Các loại khối:** thanh tab trên cùng chọn **2x2x2, 3x3x3, 4x4x4, Pyraminx, Mirror, Megaminx,
-Skewb, Square-1** (hoặc mở thẳng bằng `#222`, `#444`, `#pyraminx`, `#mirror`, `#megaminx`,
+**Các loại khối:** thanh tab trên cùng chọn **2x2x2, 3x3x3, 4x4x4, 5x5x5, Pyraminx, Mirror, Megaminx,
+Skewb, Square-1** (hoặc mở thẳng bằng `#222`, `#444`, `#555`, `#pyraminx`, `#mirror`, `#megaminx`,
 `#skewb`, `#sq1`). Mọi loại đều xoay 3D, xáo trộn, hoàn tác, dùng chung skin và cảm giác nam
 châm, và có các tab giống 3x3: **Giải** (chọn phương pháp — ví dụ 2x2: ngắn nhất hoặc từng lớp;
 Mirror: CFOP / hai pha / ngắn nhất như 3x3; Megaminx: lớp cuối 2 hay 4 bước — kèm nút "tua ngược"), **Gợi ý**, **Nhập khối** (gõ công
-thức xáo trộn; Square-1 viết `(1,0)/(3,-3)/`), **Công thức** (các bước của cách giải người mới, mỗi
-ca có hình, "Đặt ca này" và "Thực hiện"; Mirror dùng chung thư viện CFOP của 3x3) và **Bài học** (cấu
+thức xáo trộn; Square-1 viết `(1,0)/(3,-3)/`), **Công thức** (mở đầu bằng **Người mới**: hướng dẫn
+từng bước cách giải cho người mới, có ở mọi khối; rồi các bước của thư viện, mỗi ca có hình, "Đặt ca
+này" và "Thực hiện"; Mirror dùng chung thư viện CFOP của 3x3) và **Bài học** (cấu
 tạo, số trạng thái, cách giải, ký hiệu). Bộ giải và gợi ý: 3x3x3 (đầy đủ, kèm thư viện công thức); 2x2x2, Pyraminx, Skewb
 (lời giải ngắn nhất), Mirror (đọc như 3x3 với "màu ảo", giải bằng hai pha có tính hướng tâm, khoảng 24 nước), Square-1 (hai pha: hình dạng
-rồi màu), Megaminx và 4x4x4 (từng lớp, lớp cuối bằng commutator máy tự tìm; 4x4 có thêm tâm theo màu
-và parity). Mô hình chung: xem [Bài 6](docs/06-cac-loai-khoi.md);
+rồi màu), Megaminx, 4x4x4 và 5x5x5 (từng lớp, lớp cuối bằng commutator máy tự tìm; 4x4 và 5x5 có thêm
+tâm theo màu và parity; 5x5 đặt tâm từng viên, viên khó dùng vòng 3 viên do máy tìm). Mô hình chung: xem [Bài 6](docs/06-cac-loai-khoi.md);
 bộ giải: [Bài 7](docs/07-bo-giai-moi-khoi.md).
 
 **Giao diện khối (skin):** mục "Giao diện khối" dưới bàn phím xoay cho chọn kiểu khối —
@@ -134,7 +135,7 @@ Rubik nên được tái sử dụng cho toàn khối, cho cross và cho từng 
 | [Bài 4 — TDD và code sạch](docs/04-tdd-va-clean-code.md) | đọc lịch sử git như một khoá học, kỹ thuật test |
 | [Kế hoạch — Ứng dụng web](docs/05-ke-hoach-web.md) | facelet hay cubie? kiến trúc web, các giai đoạn tiếp theo |
 | [Bài 6 — Một mô hình cho mọi loại khối](docs/06-cac-loai-khoi.md) | đa diện lồi bị cắt bởi mặt phẳng: Pyraminx, Megaminx, Skewb, Square-1, Mirror |
-| [Bài 7 — Bộ giải cho mọi khối](docs/07-bo-giai-moi-khoi.md) | từ hình học sang mô hình viên tự động, quỹ đạo, viên mốc, BFS toàn bộ 2x2, Pyraminx hai giai đoạn, Skewb hai bảng, Mirror qua bộ giải 3x3, Square-1 hai pha và parity, Megaminx và commutator, 4x4 với tâm theo màu và parity, chọn phương pháp cho mọi khối |
+| [Bài 7 — Bộ giải cho mọi khối](docs/07-bo-giai-moi-khoi.md) | từ hình học sang mô hình viên tự động, quỹ đạo, viên mốc, BFS toàn bộ 2x2, Pyraminx hai giai đoạn, Skewb hai bảng, Mirror qua bộ giải 3x3, Square-1 hai pha và parity, Megaminx và commutator, 4x4 với tâm theo màu và parity, 5x5 với tâm từng viên và vòng 3 viên, chọn phương pháp cho mọi khối, hướng dẫn người mới |
 | [Bài 8 — Finger trick](docs/08-finger-trick.md) | ngón nào làm nước nào và vì sao, chuỗi hay gặp (kiểm chứng bằng bậc của công thức), phối hợp ngón tay, luyện theo nhịp và đo TPS |
 | [Bài 9 — Quét khối bằng camera](docs/09-quet-camera.md) | lấy mẫu bằng trung vị, 6 tâm làm bảng màu trong CIELAB, giải mã theo viên bằng thuật toán Hungary và 3 định luật của khối, tự phát hiện mặt cầm xoay |
 

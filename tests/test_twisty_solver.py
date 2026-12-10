@@ -356,6 +356,45 @@ def test_4x4_solutions_solve_scrambles_held_any_way():
     assert out == [True, True]
 
 
+@pytest.mark.slow
+def test_5x5_solutions_solve_scrambles_held_any_way():
+    # Turned as a whole, and with a middle slice (3R) and an inner slice: the frame comes
+    # from the fixed centres, which outer turns and the second layers never move.
+    out = js("""
+        const def = P.LIST.find(d => d.id === '555'), res = [];
+        for (let k = 0; k < 2; k++) {
+            const p = def.build();
+            def.scramble(p, rand).forEach(t => p.apply(t));
+            if (k) ['x', '3R', "y'", '2F'].forEach(t => p.apply(t));
+            const sol = S.solve('555', p, k ? 'll4' : 'll3');
+            sol.moves.forEach(t => p.apply(t));
+            res.push([p.isSolved(), sol.steps.length]);
+        }
+        return res;
+    """)
+    assert [ok for ok, _ in out] == [True, True]
+
+
+def test_5x5_centre_cycles_move_exactly_three_pieces():
+    # The table behind the last centres (and the wings): every entry a pure 3-cycle.
+    out = js("""
+        const P5 = P.cube(5), res = { checked: 0, bad: 0 };
+        const cyc = S.cube5.cycles();
+        let n = 0;
+        for (const [pair, list] of cyc) {
+            if (n++ % 97) continue;                       // a sample: the table is large
+            const [a, b] = pair.split(">").map(Number), { r, moves } = list[0];
+            const st = S.cube5.run(moves), changed = st.piece.filter((q, j) => q !== j).length;
+            res.checked++;
+            if (changed !== 3 || st.piece[b] !== a || st.piece[r] !== b || st.piece[a] !== r) res.bad++;
+        }
+        res.pairs = cyc.size;
+        return res;
+    """)
+    assert out["checked"] > 10 and out["bad"] == 0
+    assert out["pairs"] >= 3 * 24 * 23           # x-centres, t-centres and wings, every ordered pair
+
+
 # -- methods: every puzzle offers a choice, as the 3x3 does ----------------------------------------
 def test_every_puzzle_with_a_solver_offers_at_least_two_methods():
     out = js("return P.LIST.filter(p => !p.cube3).map(p => [p.id, S.methodsOf(p.id).map(m => m.id)]);")
@@ -393,6 +432,8 @@ def test_beginner_methods_solve_in_their_steps(pid, method, titles):
     ("S.pyraminxLBL.lastLayerReach()", [36]),                 # top centre 3 · even 3-cycles 3 · flips 4
     ("S.megaminx.lastLayerReach('ll4')", [16, 960, 81, 4860]),
     ("S.cube4.lastLayerReach('ll3')", [27, 1296, 20160]),
+    # corners x wing parity; midges (even, flips in pairs: 12 x 8); wings (parity alg included)
+    ("S.cube5.lastLayerReach('ll3')", [1296, 96, 40320]),
 ])
 def test_each_last_layer_step_reaches_every_case_with_pure_algorithms(call, reach):
     out = js(f"return {call};")
